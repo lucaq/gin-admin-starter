@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  configuration:
+    name: Configuration and shared catalogs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check configuration helpers and shared assets
+        run: make test-env i18n-check theme-check
+      - name: Validate fresh Compose configuration
+        # Runs in a fresh CI checkout. Generated credentials stay local, ignored, and unprinted.
+        run: |
+          make init
+          make config-check
+
+  backend:
+    name: Go API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      redis:
+        # This runner-local Redis is disposable and used only by integration tests.
+        image: redis:8.2.4-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: gin-admin-api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: gin-admin-api/go.mod
+          cache: true
+          cache-dependency-path: gin-admin-api/go.sum
+      - name: Configure runner-local Redis test address
+        env:
+          REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
+        run: |
+          printf 'AUTH_TEST_REDIS_ADDR=127.0.0.1:%s\nCAPTCHA_TEST_REDIS_ADDR=127.0.0.1:%s\n' "$REDIS_PORT" "$REDIS_PORT" >> "$GITHUB_ENV"
+      - name: Verify dependencies and tidy state
+        run: |
+          go mod download
+          go mod verify
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+      - name: Check formatting, vet, race tests and build
+        # A single test run avoids reusing login rate-limit state in this disposable Redis.
+        run: make fmt-check vet test-race build
+      - name: Go vulnerability scan
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  frontend:
+    name: ${{ matrix.name }} admin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: React
+            directory: react-admin-web
+            pnpm: '11.19.0'
+          - name: Vue
+            directory: vue-admin-web
+            pnpm: '11.16.0'
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - name: Verify package manager and install
+        env:
+          EXPECTED_PNPM: ${{ matrix.pnpm }}
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+        run: |
+          test "$(corepack pnpm --version)" = "$EXPECTED_PNPM"
+          corepack pnpm install --frozen-lockfile
+      - name: Check source formatting
+        run: corepack pnpm exec prettier --check src
+      - name: Lint React
+        if: matrix.name == 'React'
+        run: corepack pnpm lint
+      - name: Test
+        run: corepack pnpm test
+      - name: Type-check and build
+        run: corepack pnpm build
+      - name: Verify dependency lock is unchanged
+        run: git diff --exit-code -- package.json pnpm-lock.yaml pnpm-workspace.yaml
+      - name: Dependency security audit
+        run: corepack pnpm audit --audit-level high

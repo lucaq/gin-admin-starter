@@ -1,0 +1,18 @@
+packages:
+  - .
+
+allowBuilds:
+  esbuild: true
+
+# Security advisory remediation; remove overrides once upstream dependencies upgrade.
+overrides:
+  'js-yaml@>=4 <4.3.2': '^4.3.2'
+  'brace-expansion@<1.1.21': '^1.1.21'
+  'brace-expansion@>=4 <5.0.12': '^5.0.12'
+  'source-map-js@<1.2.2': '^1.2.2'
+  'zod@<4.6.6': '^4.6.6'
+  'minimatch@>=7 <11.0.8': '^11.0.8'
+  'cross-spawn@>=7 <7.1.1': '^7.1.1'
+  'ws@>=8 <8.23.0': '^8.23.0'
+  'semver@>=6 <6.3.2': '^6.3.2'
+  'semver@>=7 <7.8.6': '^7.8.6'

@@ -1,0 +1,1787 @@
+openapi: 3.1.0
+info:
+  title: Gin Admin API
+  version: 0.4.0
+  description: |
+    管理端认证、员工、角色、权限节点、组织、字典和监控 API 的实际契约。
+    所有接口均位于 /api/admin/v1；除明确标记为公开的接口外均需 Bearer 访问令牌。
+    认证基础设施故障返回 503 SESSION_UNAVAILABLE，客户端不得将其视为登出。
+    初始或重置密码必须修改时，除 me、menus、password、logout 和公开登录/刷新/验证码外，所有管理端 API 返回 403 MUST_CHANGE_PASSWORD。刷新令牌不解除此限制。
+servers:
+  - url: /
+tags:
+  - { name: Auth, description: 员工认证与账号自服务 }
+  - { name: Users, description: 员工用户管理 }
+  - { name: Roles, description: 角色与数据范围 }
+  - { name: PermissionNodes, description: 目录、菜单和按钮权限树 }
+  - { name: Departments, description: 部门组织树 }
+  - { name: Jobs, description: 岗位管理 }
+  - { name: Dictionaries, description: 字典类型、字典项与业务选项查询 }
+  - { name: Monitoring, description: 在线会话与操作日志 }
+security:
+  - adminBearerAuth: []
+paths:
+  /api/admin/v1/auth/captcha:
+    get:
+      tags: [Auth]
+      summary: 生成一次性算术图片验证码
+      operationId: createAdminLoginCaptcha
+      security: []
+      description: 图片内随机使用加、减、乘算式；答案摘要保存在 Redis，默认 2 分钟过期并在首次登录提交时原子删除。响应必须禁止缓存。
+      responses:
+        '200': { $ref: '#/components/responses/CaptchaResponse' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: 员工登录
+      operationId: adminLogin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/BootstrapResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /api/admin/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: 轮换刷新令牌
+      description: 需要有效数据库会话、账号状态及 Redis 会话；默认闲置 30 分钟或最长 24 小时后拒绝。刷新不更新最后活动时间。
+      operationId: refreshAdminSession
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: 令牌已轮换
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPairEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/auth/logout:
+    delete:
+      tags: [Auth]
+      summary: 注销当前会话
+      operationId: adminLogout
+      responses:
+        '204': { description: 已注销 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/admin/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: 当前员工、角色和动作权限
+      operationId: getCurrentAdmin
+      responses:
+        '200':
+          description: 当前员工信息
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CurrentUserEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/admin/v1/auth/menus:
+    get:
+      tags: [Auth]
+      summary: 当前员工动态菜单
+      operationId: getCurrentAdminMenus
+      responses:
+        '200':
+          description: 授权后的菜单树
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Envelope' }
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/MenuItem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/admin/v1/auth/profile:
+    patch:
+      tags: [Auth]
+      summary: 修改本人非权限资料
+      operationId: updateAdminProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileRequest' }
+      responses:
+        '204': { description: 已修改 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/v1/auth/password:
+    put:
+      tags: [Auth]
+      summary: 修改本人密码并撤销会话
+      operationId: changeAdminPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordRequest' }
+      responses:
+        '204': { description: 已修改 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/admin/v1/auth/security:
+    get:
+      tags: [Auth]
+      summary: 当前账号安全摘要
+      operationId: getAdminSecurity
+      responses:
+        '200':
+          description: 安全摘要
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecurityEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/v1/auth/sessions:
+    get:
+      tags: [Auth]
+      summary: 本人设备会话
+      operationId: listOwnAdminSessions
+      responses:
+        '200':
+          description: 本人会话列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Envelope' }
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/OwnSession' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/v1/auth/sessions/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/SessionId' }
+    delete:
+      tags: [Auth]
+      summary: 撤销本人的指定会话
+      operationId: revokeOwnAdminSession
+      responses:
+        '204': { description: 已撤销 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/v1/auth/login-logs:
+    get:
+      tags: [Auth]
+      summary: 本人登录日志
+      operationId: listOwnAdminLoginLogs
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { $ref: '#/components/responses/LoginLogPageResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/v1/users:
+    get:
+      tags: [Users]
+      summary: 分页查询员工
+      operationId: listAdminUsers
+      description: 需要任一用户管理权限；返回结果受操作者角色数据范围约束，并标记当前是否可管理。
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/Keyword' }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/UserStatus' }
+        - name: department_id
+          in: query
+          schema: { type: integer, format: int64, minimum: 1 }
+        - name: sort
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: 员工分页
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserPageEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Users]
+      summary: 新增员工
+      operationId: createAdminUser
+      description: 需要权限 user:add。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateUserRequest' }
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/v1/users/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    get:
+      tags: [Users]
+      summary: 员工详情
+      operationId: getAdminUser
+      description: 需要任一用户管理权限；目标必须位于操作者角色数据范围内。
+      responses:
+        '200':
+          description: 员工详情
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserEnvelope' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Users]
+      summary: 编辑员工及角色岗位关系
+      operationId: updateAdminUser
+      description: 需要权限 user:edit。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateUserRequest' }
+      responses:
+        '200':
+          description: 已修改
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Users]
+      summary: 软删除员工
+      operationId: deleteAdminUser
+      description: 需要权限 user:del；同时撤销该员工会话。
+      responses:
+        '204': { description: 已删除 }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/v1/users/{id}/status:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    patch:
+      tags: [Users]
+      summary: 修改员工状态
+      operationId: setAdminUserStatus
+      description: 需要权限 user:edit。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserStatusRequest' }
+      responses:
+        '204': { description: 已修改 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/v1/users/{id}/reset-password:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    post:
+      tags: [Users]
+      summary: 管理员重置员工密码
+      operationId: resetAdminUserPassword
+      description: 需要权限 user:reset；不返回新密码，并撤销该员工会话。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetPasswordRequest' }
+      responses:
+        '204': { description: 已重置 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/v1/roles:
+    get:
+      tags: [Roles]
+      summary: 分页查询角色
+      operationId: listAdminRoles
+      description: 需要任一角色管理权限，或用户新增/编辑权限；返回当前账号可查看、可分配和可管理的角色信息。
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/Keyword' }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/CommonStatus' }
+      responses:
+        '200': { $ref: '#/components/responses/RolePageResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Roles]
+      summary: 新增角色
+      operationId: createAdminRole
+      description: 需要权限 roles:add。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/RoleChangeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/roles/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    get:
+      tags: [Roles]
+      summary: 角色详情
+      operationId: getAdminRole
+      description: 需要权限 roles:list。
+      responses:
+        '200': { $ref: '#/components/responses/RoleResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Roles]
+      summary: 编辑角色
+      operationId: updateAdminRole
+      description: 需要权限 roles:edit。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleUpdateRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/RoleChangeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [Roles]
+      summary: 删除角色
+      operationId: deleteAdminRole
+      description: 需要权限 roles:del。
+      responses:
+        '200': { $ref: '#/components/responses/EmptyChangeResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/roles/{id}/status:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    patch:
+      tags: [Roles]
+      summary: 启用或停用角色
+      operationId: setAdminRoleStatus
+      description: 需要权限 roles:edit。
+      requestBody:
+        $ref: '#/components/requestBodies/EnabledBody'
+      responses:
+        '200': { $ref: '#/components/responses/RoleChangeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/roles/{id}/permissions:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    put:
+      tags: [Roles]
+      summary: 替换角色权限节点
+      operationId: replaceAdminRolePermissions
+      description: 需要权限 roles:edit；非超级管理员不能修改自身关联角色，且只能转授自己当前有效权限节点的子集。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [permissionIds]
+              properties:
+                permissionIds:
+                  type: array
+                  items: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200': { $ref: '#/components/responses/RoleChangeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/admin/v1/permission-nodes:
+    get:
+      tags: [PermissionNodes]
+      summary: 查询权限节点平铺列表
+      operationId: listAdminPermissionNodes
+      description: 需要任一菜单管理权限或角色查询/编辑权限；非超级管理员仅返回自己已拥有的授权节点。
+      parameters:
+        - { $ref: '#/components/parameters/IncludeDisabled' }
+      responses:
+        '200': { $ref: '#/components/responses/PermissionNodeListResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [PermissionNodes]
+      summary: 新增权限节点
+      operationId: createAdminPermissionNode
+      description: 需要权限 menu:add，且操作者必须是超级管理员。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PermissionNodeRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/PermissionNodeChangeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/permission-nodes/tree:
+    get:
+      tags: [PermissionNodes]
+      summary: 查询权限节点树
+      operationId: getAdminPermissionNodeTree
+      description: 需要权限 menu:list。
+      parameters:
+        - { $ref: '#/components/parameters/IncludeDisabled' }
+      responses:
+        '200': { $ref: '#/components/responses/PermissionNodeListResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/v1/permission-nodes/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    put:
+      tags: [PermissionNodes]
+      summary: 编辑权限节点
+      operationId: updateAdminPermissionNode
+      description: 需要权限 menu:edit，且操作者必须是超级管理员；模板内置核心路由和权限码不可修改。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PermissionNodeRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/PermissionNodeChangeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    delete:
+      tags: [PermissionNodes]
+      summary: 删除权限节点
+      operationId: deleteAdminPermissionNode
+      description: 需要权限 menu:del，且操作者必须是超级管理员；模板内置核心路由和权限码不可删除。
+      responses:
+        '200': { $ref: '#/components/responses/EmptyChangeResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/permission-nodes/{id}/status:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    patch:
+      tags: [PermissionNodes]
+      summary: 启用或停用权限节点
+      operationId: setAdminPermissionNodeStatus
+      description: 需要权限 menu:edit，且操作者必须是超级管理员。
+      requestBody:
+        $ref: '#/components/requestBodies/EnabledBody'
+      responses:
+        '200': { $ref: '#/components/responses/PermissionNodeChangeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/admin/v1/departments:
+    get:
+      tags: [Departments]
+      summary: 查询部门树
+      operationId: listAdminDepartments
+      description: 需要任一部门管理权限，或用户/角色新增编辑权限；部门树受操作者数据范围约束，上级路径节点只读显示。
+      parameters:
+        - { $ref: '#/components/parameters/Keyword' }
+        - { $ref: '#/components/parameters/Enabled' }
+      responses:
+        '200': { $ref: '#/components/responses/DepartmentListResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Departments]
+      summary: 新增部门
+      operationId: createAdminDepartment
+      description: 需要权限 dept:add。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DepartmentRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/DepartmentResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/v1/departments/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    put:
+      tags: [Departments]
+      summary: 编辑部门
+      operationId: updateAdminDepartment
+      description: 需要权限 dept:edit。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DepartmentRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/DepartmentResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Departments]
+      summary: 删除部门
+      operationId: deleteAdminDepartment
+      description: 需要权限 dept:del。
+      responses:
+        '204': { description: 已删除 }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/v1/departments/{id}/status:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    patch:
+      tags: [Departments]
+      summary: 启用或停用部门
+      operationId: setAdminDepartmentStatus
+      description: 需要权限 dept:edit。
+      requestBody:
+        $ref: '#/components/requestBodies/EnabledBody'
+      responses:
+        '204': { description: 已修改 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/v1/jobs:
+    get:
+      tags: [Jobs]
+      summary: 分页查询岗位
+      operationId: listAdminJobs
+      description: 需要权限 job:list。
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/Keyword' }
+        - { $ref: '#/components/parameters/Enabled' }
+      responses:
+        '200': { $ref: '#/components/responses/JobPageResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Jobs]
+      summary: 新增岗位
+      operationId: createAdminJob
+      description: 需要权限 job:add。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JobRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/JobResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/v1/jobs/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    put:
+      tags: [Jobs]
+      summary: 编辑岗位
+      operationId: updateAdminJob
+      description: 需要权限 job:edit；已存在岗位编码不可修改。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JobUpdateRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/JobResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Jobs]
+      summary: 删除岗位
+      operationId: deleteAdminJob
+      description: 需要权限 job:del。
+      responses:
+        '204': { description: 已删除 }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/v1/jobs/{id}/status:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    patch:
+      tags: [Jobs]
+      summary: 启用或停用岗位
+      operationId: setAdminJobStatus
+      description: 需要权限 job:edit。
+      requestBody:
+        $ref: '#/components/requestBodies/EnabledBody'
+      responses:
+        '204': { description: 已修改 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/v1/dictionaries/values/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[a-z][a-z0-9_]{1,63}$' }
+    get:
+      tags: [Dictionaries]
+      summary: 查询业务可用的字典项
+      operationId: listActiveDictionaryValues
+      description: 仅要求已登录，不要求字典管理权限，供各业务页面加载下拉选项。
+      responses:
+        '200': { $ref: '#/components/responses/DictionaryItemListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/v1/dictionaries:
+    get:
+      tags: [Dictionaries]
+      summary: 查询字典类型
+      operationId: listDictionaryTypes
+      description: 需要任一字典管理权限。
+      parameters:
+        - { $ref: '#/components/parameters/Keyword' }
+        - { $ref: '#/components/parameters/Enabled' }
+      responses:
+        '200': { $ref: '#/components/responses/DictionaryTypeListResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Dictionaries]
+      summary: 新增字典类型
+      operationId: createDictionaryType
+      description: 需要权限 dict:add。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DictionaryTypeRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/DictionaryTypeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/v1/dictionaries/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    put:
+      tags: [Dictionaries]
+      summary: 编辑字典类型
+      operationId: updateDictionaryType
+      description: 需要权限 dict:edit；字典编码不可修改，系统字典不可停用。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DictionaryTypeRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/DictionaryTypeResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Dictionaries]
+      summary: 删除字典类型
+      operationId: deleteDictionaryType
+      description: 需要权限 dict:del；系统字典或仍有字典项的类型不可删除。
+      responses:
+        '204': { description: 已删除 }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/v1/dictionaries/{id}/items:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    get:
+      tags: [Dictionaries]
+      summary: 查询指定类型的字典项
+      operationId: listDictionaryItems
+      description: 需要任一字典管理权限。
+      parameters:
+        - { $ref: '#/components/parameters/IncludeDisabled' }
+      responses:
+        '200': { $ref: '#/components/responses/DictionaryItemListResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Dictionaries]
+      summary: 新增字典项
+      operationId: createDictionaryItem
+      description: 需要权限 dict:add。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DictionaryItemRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/DictionaryItemResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/v1/dictionary-items/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/NumericId' }
+    put:
+      tags: [Dictionaries]
+      summary: 编辑字典项
+      operationId: updateDictionaryItem
+      description: 需要权限 dict:edit；系统必需值不可改值或停用。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DictionaryItemRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/DictionaryItemResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Dictionaries]
+      summary: 删除字典项
+      operationId: deleteDictionaryItem
+      description: 需要权限 dict:del；系统必需值不可删除。
+      responses:
+        '204': { description: 已删除 }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/v1/sessions:
+    get:
+      tags: [Monitoring]
+      summary: 分页查询在线会话
+      operationId: listOnlineAdminSessions
+      description: 需要权限 online:kick；返回账号、IP 和设备等敏感元数据，并受操作者角色数据范围约束。
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/Keyword' }
+      responses:
+        '200': { $ref: '#/components/responses/OnlineSessionPageResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/v1/sessions/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/SessionId' }
+    delete:
+      tags: [Monitoring]
+      summary: 强制指定在线会话退出
+      operationId: forceLogoutAdminSession
+      description: 需要权限 online:kick；目标会话必须位于操作者数据范围内，强退后旧令牌下一次请求立即失效。
+      responses:
+        '204': { description: 已强制退出 }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/admin/v1/operation-logs:
+    get:
+      tags: [Monitoring]
+      summary: 分页查询操作日志
+      operationId: listAdminOperationLogs
+      description: 需要权限 log:list。
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/Keyword' }
+        - name: result
+          in: query
+          schema: { type: string, enum: [SUCCESS, FAILED] }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200': { $ref: '#/components/responses/OperationLogPageResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+components:
+  securitySchemes:
+    adminBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 后台员工访问令牌，audience 为 Admin；前台会员令牌不可用于此 API。
+  parameters:
+    NumericId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    SessionId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 64 }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: page_size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Keyword:
+      name: keyword
+      in: query
+      schema: { type: string }
+    Enabled:
+      name: enabled
+      in: query
+      schema: { type: boolean }
+    IncludeDisabled:
+      name: includeDisabled
+      in: query
+      schema: { type: boolean, default: false }
+  requestBodies:
+    EnabledBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [enabled]
+            properties:
+              enabled: { type: boolean }
+  schemas:
+    Envelope:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        data: {}
+        request_id: { type: string }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        request_id: { type: string }
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password, captcha_id, captcha_answer]
+      properties:
+        username: { type: string, minLength: 2, maxLength: 64 }
+        password: { type: string, minLength: 8, maxLength: 128, format: password }
+        remember: { type: boolean, default: false }
+        captcha_id: { type: string, minLength: 32, maxLength: 32, pattern: '^[0-9a-f]{32}$' }
+        captcha_answer: { type: string, minLength: 1, maxLength: 3, pattern: '^\d{1,3}$' }
+    CaptchaChallenge:
+      type: object
+      additionalProperties: false
+      required: [captcha_id, image, expires_in]
+      properties:
+        captcha_id: { type: string, minLength: 32, maxLength: 32, pattern: '^[0-9a-f]{32}$' }
+        image: { type: string, pattern: '^data:image/png;base64,' }
+        expires_in: { type: integer, format: int64, minimum: 30, maximum: 600 }
+    CaptchaEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/CaptchaChallenge' }
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refresh_token]
+      properties:
+        refresh_token: { type: string, maxLength: 512 }
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token, token_type, expires_at, expires_in]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_at: { type: string, format: date-time }
+        expires_in: { type: integer, format: int64 }
+    TokenPairEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/TokenPair' }
+    DepartmentSummary:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: integer, format: int64 }
+        code: { type: string, description: Stable department code for display localization }
+        name: { type: string }
+    RoleSummary:
+      type: object
+      required: [id, code, name, level]
+      properties:
+        id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        level: { type: integer, format: int32, minimum: 1 }
+    JobSummary:
+      type: object
+      required: [id, code, name]
+      properties:
+        id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+    UserSummary:
+      type: object
+      required: [id, username, nickname, department, roles, jobs, super_admin, must_change_password, auth_version]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        nickname: { type: string }
+        avatar: { type: string }
+        gender: { type: string }
+        phone: { type: string }
+        email: { type: string }
+        department: { $ref: '#/components/schemas/DepartmentSummary' }
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/RoleSummary' }
+        jobs:
+          type: array
+          items: { $ref: '#/components/schemas/JobSummary' }
+        role: { type: string }
+        roleName: { type: string }
+        super_admin: { type: boolean }
+        must_change_password: { type: boolean }
+        auth_version: { type: integer, format: int64 }
+    MenuMeta:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        icon: { type: string }
+        hidden: { type: boolean }
+        affix: { type: boolean }
+        permissions: { type: array, items: { type: string } }
+        breadcrumb: { type: boolean }
+        noCache: { type: boolean }
+    MenuItem:
+      type: object
+      required: [id, parentId, path, name, component, meta]
+      properties:
+        id: { type: integer, format: int64 }
+        parentId: { type: integer, format: int64 }
+        path: { type: string }
+        name: { type: string }
+        component: { type: string }
+        redirect: { type: string }
+        meta: { $ref: '#/components/schemas/MenuMeta' }
+        children:
+          type: array
+          items: { $ref: '#/components/schemas/MenuItem' }
+    Bootstrap:
+      type: object
+      required: [token, tokens, user, permissions, menus]
+      properties:
+        token: { type: string, description: 兼容访问令牌字段 }
+        tokens: { $ref: '#/components/schemas/TokenPair' }
+        user: { $ref: '#/components/schemas/UserSummary' }
+        permissions: { type: array, items: { type: string } }
+        menus: { type: array, items: { $ref: '#/components/schemas/MenuItem' } }
+    CurrentUserEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [user, roles, permissions, super_admin, auth_version]
+              properties:
+                user: { $ref: '#/components/schemas/UserSummary' }
+                roles: { type: array, items: { type: string } }
+                permissions: { type: array, items: { type: string } }
+                super_admin: { type: boolean }
+                auth_version: { type: integer, format: int64 }
+    ProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [nickname]
+      properties:
+        nickname: { type: string, minLength: 1, maxLength: 64 }
+        gender: { type: string, maxLength: 100, description: 必须是 sys_user_gender 中已启用的值 }
+        phone: { type: string, maxLength: 32 }
+        email: { type: string, format: email, maxLength: 191 }
+        avatar: { type: string, maxLength: 500 }
+    PasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password: { type: string, maxLength: 128, format: password }
+        new_password: { type: string, minLength: 10, maxLength: 72, format: password, description: UTF-8 编码不得超过 72 字节 }
+    SecurityEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [must_change_password, active_sessions]
+              properties:
+                password_changed_at: { type: [string, 'null'], format: date-time }
+                must_change_password: { type: boolean }
+                active_sessions: { type: integer, minimum: 0 }
+    OwnSession:
+      type: object
+      required: [id, device, ip, location, loginAt, lastActiveAt, current]
+      properties:
+        id: { type: string }
+        device: { type: string }
+        ip: { type: string }
+        location: { type: string }
+        loginAt: { type: string, format: date-time }
+        lastActiveAt: { type: string, format: date-time }
+        current: { type: boolean }
+    OnlineSession:
+      type: object
+      required: [id, key, userId, username, nickname, department, department_code, ipAddress, ip, address, browser, device, userAgent, loginAt, lastActiveAt, expiresAt, currentSession]
+      properties:
+        id: { type: string }
+        key: { type: string, description: 前端在线用户表格兼容键，值等于 id }
+        userId: { type: integer, format: int64 }
+        username: { type: string }
+        nickname: { type: string }
+        department: { type: string }
+        department_code: { type: string, description: Stable department code for display localization }
+        ipAddress: { type: string }
+        ip: { type: string, description: 前端兼容字段，值等于 ipAddress }
+        address: { type: string, description: 模板不内置 IP 地理库，当前为空 }
+        browser: { type: string, description: 当前由 User-Agent 派生/兼容 }
+        device: { type: string }
+        userAgent: { type: string }
+        loginAt: { type: string, format: date-time }
+        lastActiveAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        currentSession: { type: boolean }
+    UserStatus:
+      type: string
+      enum: [ACTIVE, DISABLED, LOCKED, LEFT]
+    CommonStatus:
+      type: string
+      enum: [ENABLED, DISABLED]
+    User:
+      type: object
+      required: [id, username, nickname, primary_department_id, department, roles, role_ids, jobs, job_ids, status, is_super_admin, must_change_password, manageable, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        nickname: { type: string }
+        gender: { type: string }
+        phone: { type: string }
+        email: { type: string }
+        avatar: { type: string }
+        primary_department_id: { type: integer, format: int64 }
+        department: { $ref: '#/components/schemas/DepartmentSummary' }
+        roles: { type: array, items: { $ref: '#/components/schemas/RoleSummary' } }
+        role_ids: { type: array, items: { type: integer, format: int64 } }
+        jobs: { type: array, items: { $ref: '#/components/schemas/JobSummary' } }
+        job_ids: { type: array, items: { type: integer, format: int64 } }
+        status: { $ref: '#/components/schemas/UserStatus' }
+        is_super_admin: { type: boolean }
+        must_change_password: { type: boolean }
+        manageable: { type: boolean, description: 当前操作者是否可编辑、停用、删除或重置该用户 }
+        last_login_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CreateUserRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password, nickname, primary_department_id, role_ids, job_ids]
+      properties:
+        username: { type: string, minLength: 2, maxLength: 64 }
+        password: { type: string, minLength: 10, maxLength: 72, format: password, description: UTF-8 编码不得超过 72 字节 }
+        nickname: { type: string, minLength: 1, maxLength: 64 }
+        gender: { type: string, enum: [男, 女, 未设置] }
+        phone: { type: string, maxLength: 32 }
+        email: { type: string, format: email, maxLength: 191 }
+        avatar: { type: string, maxLength: 500 }
+        primary_department_id: { type: integer, format: int64, minimum: 1 }
+        role_ids:
+          type: array
+          minItems: 1
+          items: { type: integer, format: int64, minimum: 1 }
+        job_ids:
+          type: array
+          minItems: 1
+          items: { type: integer, format: int64, minimum: 1 }
+        status: { $ref: '#/components/schemas/UserStatus' }
+    UpdateUserRequest:
+      type: object
+      additionalProperties: false
+      required: [nickname, primary_department_id, role_ids, job_ids]
+      properties:
+        nickname: { type: string, minLength: 1, maxLength: 64 }
+        gender: { type: string, enum: [男, 女, 未设置] }
+        phone: { type: string, maxLength: 32 }
+        email: { type: string, format: email, maxLength: 191 }
+        avatar: { type: string, maxLength: 500 }
+        primary_department_id: { type: integer, format: int64, minimum: 1 }
+        role_ids:
+          type: array
+          minItems: 1
+          items: { type: integer, format: int64, minimum: 1 }
+        job_ids:
+          type: array
+          minItems: 1
+          items: { type: integer, format: int64, minimum: 1 }
+    UserStatusRequest:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/UserStatus' }
+    ResetPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [new_password]
+      properties:
+        new_password: { type: string, minLength: 10, maxLength: 72, format: password, description: UTF-8 编码不得超过 72 字节 }
+    UserEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/User' }
+    UserPageEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [items, total, page, page_size]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/User' } }
+                total: { type: integer, format: int64 }
+                page: { type: integer }
+                page_size: { type: integer }
+    LoginLog:
+      type: object
+      additionalProperties: false
+      required: [id, username, loginAt, ip, location, device, status, message]
+      properties:
+        id: { type: integer, format: int64 }
+        userId: { type: integer, format: int64 }
+        username: { type: string }
+        loginAt: { type: string, format: date-time }
+        ip: { type: string }
+        location: { type: string }
+        device: { type: string }
+        status: { type: string, enum: [success, failed] }
+        message: { type: string }
+    LoginLogPageEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [items, total, page, page_size]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/LoginLog' } }
+                total: { type: integer, format: int64 }
+                page: { type: integer }
+                page_size: { type: integer }
+    Role:
+      type: object
+      additionalProperties: false
+      required: [id, name, code, level, dataScope, deptIds, permissionIds, enabled, system, manageable, assignable, description, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        code: { type: string }
+        level: { type: integer, format: int32, minimum: 1 }
+        dataScope: { type: string, enum: [ALL, DEPT, DEPT_AND_CHILDREN, SELF, CUSTOM] }
+        deptIds: { type: array, items: { type: integer, format: int64 } }
+        permissionIds: { type: array, items: { type: integer, format: int64 } }
+        enabled: { type: boolean }
+        system: { type: boolean, description: 系统内置角色；不能通过普通角色或用户接口修改、删除或转授 }
+        manageable: { type: boolean, description: 当前操作者是否可以修改或删除该角色 }
+        assignable: { type: boolean, description: 当前操作者是否可以把该角色分配给用户 }
+        description: { type: string }
+        createdAt: { type: string, format: date-time }
+    RoleEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data: { $ref: '#/components/schemas/Role' }
+    RolePageEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [items, total, page, pageSize]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/Role' } }
+                total: { type: integer, format: int64 }
+                page: { type: integer }
+                pageSize: { type: integer }
+    RoleChange:
+      type: object
+      additionalProperties: false
+      required: [value, projectionRebuildNeeded]
+      properties:
+        value: { $ref: '#/components/schemas/Role' }
+        projectionRebuildNeeded: { type: boolean }
+    RoleChangeEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data: { $ref: '#/components/schemas/RoleChange' }
+    EmptyChange:
+      type: object
+      additionalProperties: false
+      required: [value, projectionRebuildNeeded]
+      properties:
+        value:
+          type: object
+          additionalProperties: false
+        projectionRebuildNeeded: { type: boolean }
+    EmptyChangeEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data: { $ref: '#/components/schemas/EmptyChange' }
+    RoleRequest:
+      type: object
+      additionalProperties: false
+      required: [name, code, level, dataScope, deptIds, enabled]
+      properties:
+        name: { type: string, maxLength: 100 }
+        code: { type: string, pattern: '^[a-z][a-z0-9_]{1,63}$' }
+        level: { type: integer, format: int32, minimum: 1 }
+        dataScope: { type: string, enum: [ALL, DEPT, DEPT_AND_CHILDREN, SELF, CUSTOM] }
+        deptIds: { type: array, items: { type: integer, format: int64, minimum: 1 } }
+        enabled: { type: boolean }
+        description: { type: string, maxLength: 500 }
+    RoleUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, level, dataScope, deptIds, enabled]
+      properties:
+        name: { type: string, maxLength: 100 }
+        code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,63}$'
+          description: 可省略；如传入，必须与现有角色编码完全一致，角色编码不可修改。
+        level: { type: integer, format: int32, minimum: 1 }
+        dataScope: { type: string, enum: [ALL, DEPT, DEPT_AND_CHILDREN, SELF, CUSTOM] }
+        deptIds: { type: array, items: { type: integer, format: int64, minimum: 1 } }
+        enabled: { type: boolean }
+        description: { type: string, maxLength: 500 }
+    PermissionNodeRequest:
+      type: object
+      additionalProperties: false
+      required: [type, title]
+      properties:
+        parentId: { type: integer, format: int64, minimum: 0 }
+        type: { type: string, enum: [directory, menu, action] }
+        title: { type: string, maxLength: 100 }
+        name: { type: string }
+        path: { type: string }
+        component: { type: string }
+        redirect: { type: string }
+        icon: { type: string }
+        permission: { type: string }
+        sort: { type: integer }
+        hidden: { type: boolean }
+        cache: { type: boolean }
+        enabled: { type: boolean }
+    PermissionNode:
+      type: object
+      additionalProperties: false
+      required: [id, parentId, type, title, sort, hidden, cache, enabled, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        parentId: { type: integer, format: int64, minimum: 0 }
+        type: { type: string, enum: [directory, menu, action] }
+        title: { type: string }
+        name: { type: string }
+        path: { type: string }
+        component: { type: string }
+        redirect: { type: string }
+        icon: { type: string }
+        permission: { type: string }
+        sort: { type: integer }
+        hidden: { type: boolean }
+        cache: { type: boolean }
+        enabled: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        children:
+          type: array
+          items: { $ref: '#/components/schemas/PermissionNode' }
+    PermissionNodeListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/PermissionNode' }
+    PermissionNodeChange:
+      type: object
+      additionalProperties: false
+      required: [value, projectionRebuildNeeded]
+      properties:
+        value: { $ref: '#/components/schemas/PermissionNode' }
+        projectionRebuildNeeded: { type: boolean }
+    PermissionNodeChangeEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data: { $ref: '#/components/schemas/PermissionNodeChange' }
+    DepartmentRequest:
+      type: object
+      additionalProperties: false
+      required: [name, enabled]
+      properties:
+        parentId: { type: integer, format: int64, minimum: 0 }
+        code: { type: string, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        sort: { type: integer, minimum: 0, maximum: 999999 }
+        enabled: { type: boolean }
+    Department:
+      type: object
+      additionalProperties: false
+      required: [id, parentId, code, name, sort, enabled, manageable, canCreateChild, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        parentId: { type: integer, format: int64, minimum: 0 }
+        code: { type: string }
+        name: { type: string }
+        sort: { type: integer }
+        enabled: { type: boolean }
+        manageable: { type: boolean, description: 当前操作者是否可以修改、停用或删除该部门 }
+        canCreateChild: { type: boolean, description: 当前操作者是否可以在该部门下新增子部门 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        children:
+          type: array
+          items: { $ref: '#/components/schemas/Department' }
+    DepartmentEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data: { $ref: '#/components/schemas/Department' }
+    DepartmentListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/Department' }
+    JobRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name, enabled]
+      properties:
+        code: { type: string, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        sort: { type: integer, minimum: 0, maximum: 999999 }
+        enabled: { type: boolean }
+        description: { type: string, maxLength: 500 }
+    JobUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, enabled]
+      properties:
+        code:
+          type: string
+          maxLength: 64
+          description: 可省略；如传入，必须与现有编码完全一致，岗位编码不可修改。
+        name: { type: string, minLength: 1, maxLength: 100 }
+        sort: { type: integer, minimum: 0, maximum: 999999 }
+        enabled: { type: boolean }
+        description: { type: string, maxLength: 500 }
+    Job:
+      type: object
+      additionalProperties: false
+      required: [id, name, code, sort, enabled, description, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        code: { type: string }
+        sort: { type: integer }
+        enabled: { type: boolean }
+        description: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    JobEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data: { $ref: '#/components/schemas/Job' }
+    JobPageEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [items, total, page, pageSize]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/Job' } }
+                total: { type: integer, format: int64 }
+                page: { type: integer }
+                pageSize: { type: integer }
+    DictionaryTypeRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name, enabled]
+      properties:
+        code: { type: string, pattern: '^[a-z][a-z0-9_]{1,63}$' }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        enabled: { type: boolean }
+        description: { type: string, maxLength: 500 }
+    DictionaryType:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, enabled, system, description, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        enabled: { type: boolean }
+        system: { type: boolean }
+        description: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    DictionaryItemRequest:
+      type: object
+      additionalProperties: false
+      required: [label, value, enabled]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 100 }
+        value: { type: string, minLength: 1, maxLength: 100 }
+        sort: { type: integer, minimum: 0, maximum: 999999 }
+        color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        default: { type: boolean }
+        enabled: { type: boolean }
+        description: { type: string, maxLength: 500 }
+    DictionaryItem:
+      type: object
+      additionalProperties: false
+      required: [id, typeId, label, value, sort, color, default, enabled, description, createdAt, updatedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        typeId: { type: integer, format: int64 }
+        label: { type: string }
+        value: { type: string }
+        sort: { type: integer }
+        color: { type: string }
+        default: { type: boolean }
+        enabled: { type: boolean }
+        description: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    DictionaryTypeEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/DictionaryType' }
+    DictionaryTypeListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/DictionaryType' }
+    DictionaryItemEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/DictionaryItem' }
+    DictionaryItemListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/DictionaryItem' }
+    OnlineSessionPageEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [items, total, page, page_size]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/OnlineSession' } }
+                total: { type: integer, format: int64 }
+                page: { type: integer }
+                page_size: { type: integer }
+    OperationLog:
+      type: object
+      additionalProperties: false
+      required: [id, requestId, operatorName, action, resourceType, resourceId, method, route, ipAddress, result, reason, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        requestId: { type: string }
+        operatorId: { type: integer, format: int64 }
+        operatorName: { type: string }
+        action: { type: string }
+        resourceType: { type: string }
+        resourceId: { type: string }
+        method: { type: string }
+        route: { type: string }
+        ipAddress: { type: string }
+        result: { type: string, enum: [SUCCESS, FAILED] }
+        before: { description: 写操作前快照；没有快照时省略，内容可以是任意合法 JSON。 }
+        after: { description: 写操作后快照；没有快照时省略，内容可以是任意合法 JSON。 }
+        reason: { type: string }
+        createdAt: { type: string, format: date-time }
+    OperationLogPageEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [items, total, page, page_size]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/OperationLog' } }
+                total: { type: integer, format: int64 }
+                page: { type: integer }
+                page_size: { type: integer }
+  responses:
+    CaptchaResponse:
+      description: 新的一次性算术验证码；响应包含 Cache-Control no-store
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CaptchaEnvelope' }
+    LoginLogPageResponse:
+      description: 本人登录日志分页
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/LoginLogPageEnvelope' }
+    RoleResponse:
+      description: 角色详情
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/RoleEnvelope' }
+    RolePageResponse:
+      description: 角色分页；该历史兼容 DTO 使用 pageSize
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/RolePageEnvelope' }
+    RoleChangeResponse:
+      description: 角色写操作结果；若数据已保存但 Casbin 投影重建失败，返回 503
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/RoleChangeEnvelope' }
+    EmptyChangeResponse:
+      description: 删除角色或权限节点的写操作结果
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/EmptyChangeEnvelope' }
+    PermissionNodeListResponse:
+      description: 权限节点平铺列表或树；树节点通过 children 递归
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/PermissionNodeListEnvelope' }
+    PermissionNodeChangeResponse:
+      description: 权限节点写操作结果；若数据已保存但 Casbin 投影重建失败，返回 503
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/PermissionNodeChangeEnvelope' }
+    DepartmentResponse:
+      description: 部门记录
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/DepartmentEnvelope' }
+    DepartmentListResponse:
+      description: 部门树
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/DepartmentListEnvelope' }
+    JobResponse:
+      description: 岗位记录
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/JobEnvelope' }
+    JobPageResponse:
+      description: 岗位分页；该历史兼容 DTO 使用 pageSize
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/JobPageEnvelope' }
+    DictionaryTypeResponse:
+      description: 字典类型记录
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/DictionaryTypeEnvelope' }
+    DictionaryTypeListResponse:
+      description: 字典类型列表
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/DictionaryTypeListEnvelope' }
+    DictionaryItemResponse:
+      description: 字典项记录
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/DictionaryItemEnvelope' }
+    DictionaryItemListResponse:
+      description: 字典项列表
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/DictionaryItemListEnvelope' }
+    OnlineSessionPageResponse:
+      description: 当前在线且未过期的管理端会话分页
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/OnlineSessionPageEnvelope' }
+    OperationLogPageResponse:
+      description: 操作审计日志分页
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/OperationLogPageEnvelope' }
+    BootstrapResponse:
+      description: 登录成功
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/components/schemas/Envelope' }
+              - type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Bootstrap' }
+    BadRequest:
+      description: 参数或业务校验失败
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: 登录失败、会话无效或认证缺失
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: 权限规则拒绝访问，或初始/重置密码未修改（MUST_CHANGE_PASSWORD）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: 唯一性、引用、保护记录或当前账号操作冲突
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InternalError:
+      description: 服务内部错误
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ServiceUnavailable:
+      description: 数据已保存但授权投影需要重建，或服务暂时不可用
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

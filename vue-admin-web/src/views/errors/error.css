@@ -1,0 +1,29 @@
+.error-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  min-height: 100vh;
+  padding: 24px;
+  text-align: center;
+  background: var(--page-bg);
+}
+
+.error-page strong {
+  color: var(--primary-color);
+  font-size: 100px;
+  font-weight: 800;
+  line-height: 1;
+  opacity: 0.16;
+}
+
+.error-page h1 {
+  margin: -8px 0 8px;
+  color: var(--text-primary);
+  font-size: 22px;
+}
+
+.error-page p {
+  margin: 0 0 22px;
+  color: var(--text-secondary);
+}

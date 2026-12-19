@@ -1,0 +1,738 @@
+{
+  "routeTitles": {
+    "Dashboard": {
+      "zh": "工作台",
+      "en": "Dashboard"
+    },
+    "System": {
+      "zh": "系统管理",
+      "en": "System Management"
+    },
+    "SystemUsers": {
+      "zh": "用户管理",
+      "en": "User Management"
+    },
+    "SystemRoles": {
+      "zh": "角色管理",
+      "en": "Role Management"
+    },
+    "SystemMenus": {
+      "zh": "菜单管理",
+      "en": "Menu Management"
+    },
+    "SystemDepartments": {
+      "zh": "部门管理",
+      "en": "Department Management"
+    },
+    "SystemJobs": {
+      "zh": "岗位管理",
+      "en": "Job Management"
+    },
+    "Monitor": {
+      "zh": "系统监控",
+      "en": "System Monitoring"
+    },
+    "OnlineUsers": {
+      "zh": "在线用户",
+      "en": "Online Users"
+    },
+    "OperationLogs": {
+      "zh": "操作日志",
+      "en": "Operation Logs"
+    },
+    "SystemDictionaries": {
+      "zh": "字典管理",
+      "en": "Dictionary Management"
+    }
+  },
+  "permissionTitles": {
+    "user:list": {
+      "zh": "用户查询",
+      "en": "View Users"
+    },
+    "user:add": {
+      "zh": "用户新增",
+      "en": "Create Users"
+    },
+    "user:edit": {
+      "zh": "用户编辑",
+      "en": "Edit Users"
+    },
+    "user:del": {
+      "zh": "用户删除",
+      "en": "Delete Users"
+    },
+    "user:reset": {
+      "zh": "重置密码",
+      "en": "Reset Password"
+    },
+    "roles:list": {
+      "zh": "角色查询",
+      "en": "View Roles"
+    },
+    "roles:add": {
+      "zh": "角色新增",
+      "en": "Create Roles"
+    },
+    "roles:edit": {
+      "zh": "角色编辑",
+      "en": "Edit Roles"
+    },
+    "roles:del": {
+      "zh": "角色删除",
+      "en": "Delete Roles"
+    },
+    "menu:list": {
+      "zh": "菜单查询",
+      "en": "View Menus"
+    },
+    "menu:add": {
+      "zh": "菜单新增",
+      "en": "Create Menus"
+    },
+    "menu:edit": {
+      "zh": "菜单编辑",
+      "en": "Edit Menus"
+    },
+    "menu:del": {
+      "zh": "菜单删除",
+      "en": "Delete Menus"
+    },
+    "dept:list": {
+      "zh": "部门查询",
+      "en": "View Departments"
+    },
+    "dept:add": {
+      "zh": "部门新增",
+      "en": "Create Departments"
+    },
+    "dept:edit": {
+      "zh": "部门编辑",
+      "en": "Edit Departments"
+    },
+    "dept:del": {
+      "zh": "部门删除",
+      "en": "Delete Departments"
+    },
+    "job:list": {
+      "zh": "岗位查询",
+      "en": "View Jobs"
+    },
+    "job:add": {
+      "zh": "岗位新增",
+      "en": "Create Jobs"
+    },
+    "job:edit": {
+      "zh": "岗位编辑",
+      "en": "Edit Jobs"
+    },
+    "job:del": {
+      "zh": "岗位删除",
+      "en": "Delete Jobs"
+    },
+    "online:kick": {
+      "zh": "在线会话管理",
+      "en": "Manage Online Sessions"
+    },
+    "log:list": {
+      "zh": "操作日志查询",
+      "en": "View Operation Logs"
+    },
+    "dict:list": {
+      "zh": "字典查询",
+      "en": "View Dictionaries"
+    },
+    "dict:add": {
+      "zh": "字典新增",
+      "en": "Create Dictionaries"
+    },
+    "dict:edit": {
+      "zh": "字典编辑",
+      "en": "Edit Dictionaries"
+    },
+    "dict:del": {
+      "zh": "字典删除",
+      "en": "Delete Dictionaries"
+    }
+  },
+  "departments": {
+    "example-org": {
+      "zh": "示例组织",
+      "en": "Example Organization"
+    }
+  },
+  "jobs": {
+    "system-admin": {
+      "zh": "系统管理员",
+      "en": "System Administrator"
+    }
+  },
+  "roles": {
+    "super_admin": {
+      "zh": "超级管理员",
+      "en": "Super Administrator"
+    }
+  },
+  "dictionaryTypes": {
+    "sys_user_gender": {
+      "zh": "用户性别",
+      "en": "User Gender"
+    }
+  },
+  "dictionaryItems": {
+    "sys_user_gender": {
+      "男": {
+        "zh": "男",
+        "en": "Male"
+      },
+      "女": {
+        "zh": "女",
+        "en": "Female"
+      },
+      "未设置": {
+        "zh": "未设置",
+        "en": "Not Specified"
+      }
+    }
+  },
+  "descriptions": {
+    "jobs": {
+      "system-admin": {
+        "zh": "受保护的系统初始化岗位",
+        "en": "Protected system initialization job"
+      }
+    },
+    "roles": {
+      "super_admin": {
+        "zh": "模板受保护的超级管理员角色",
+        "en": "Protected starter super administrator role"
+      }
+    },
+    "dictionaryTypes": {
+      "sys_user_gender": {
+        "zh": "用户资料和用户管理共用的性别选项",
+        "en": "Gender options shared by user profiles and user management"
+      }
+    }
+  },
+  "userStatus": {
+    "ACTIVE": {
+      "zh": "正常",
+      "en": "Active"
+    },
+    "DISABLED": {
+      "zh": "禁用",
+      "en": "Disabled"
+    },
+    "LOCKED": {
+      "zh": "锁定",
+      "en": "Locked"
+    },
+    "LEFT": {
+      "zh": "离职",
+      "en": "Left"
+    }
+  },
+  "commonStatus": {
+    "ENABLED": {
+      "zh": "启用",
+      "en": "Enabled"
+    },
+    "DISABLED": {
+      "zh": "禁用",
+      "en": "Disabled"
+    }
+  },
+  "dataScope": {
+    "ALL": {
+      "zh": "全部数据",
+      "en": "All data"
+    },
+    "DEPT": {
+      "zh": "本部门",
+      "en": "Own department"
+    },
+    "DEPT_AND_CHILDREN": {
+      "zh": "本部门及下级",
+      "en": "Own department and descendants"
+    },
+    "SELF": {
+      "zh": "仅本人",
+      "en": "Own records"
+    },
+    "CUSTOM": {
+      "zh": "自定义",
+      "en": "Custom"
+    }
+  },
+  "permissionType": {
+    "directory": {
+      "zh": "目录",
+      "en": "Directory"
+    },
+    "menu": {
+      "zh": "菜单",
+      "en": "Menu"
+    },
+    "action": {
+      "zh": "按钮",
+      "en": "Action"
+    }
+  },
+  "loginStatus": {
+    "success": {
+      "zh": "成功",
+      "en": "Success"
+    },
+    "failed": {
+      "zh": "失败",
+      "en": "Failed"
+    }
+  },
+  "auditResult": {
+    "SUCCESS": {
+      "zh": "成功",
+      "en": "Success"
+    },
+    "FAILED": {
+      "zh": "失败",
+      "en": "Failed"
+    }
+  },
+  "loginMessages": {
+    "invalid credentials": {
+      "zh": "用户名或密码错误",
+      "en": "Invalid credentials"
+    },
+    "account unavailable": {
+      "zh": "账号不可用",
+      "en": "Account unavailable"
+    },
+    "login succeeded": {
+      "zh": "登录成功",
+      "en": "Login succeeded"
+    }
+  },
+  "auditResources": {
+    "dictionary": {
+      "zh": "字典",
+      "en": "Dictionary"
+    },
+    "dictionary_item": {
+      "zh": "字典项",
+      "en": "Dictionary Item"
+    },
+    "user": {
+      "zh": "用户",
+      "en": "User"
+    },
+    "role": {
+      "zh": "角色",
+      "en": "Role"
+    },
+    "permission": {
+      "zh": "权限",
+      "en": "Permission"
+    },
+    "department": {
+      "zh": "部门",
+      "en": "Department"
+    },
+    "job": {
+      "zh": "岗位",
+      "en": "Job"
+    },
+    "session": {
+      "zh": "会话",
+      "en": "Session"
+    }
+  },
+  "auditActions": {
+    "dictionary:create": {
+      "zh": "新增字典",
+      "en": "Create Dictionary"
+    },
+    "dictionary:update": {
+      "zh": "编辑字典",
+      "en": "Update Dictionary"
+    },
+    "dictionary:delete": {
+      "zh": "删除字典",
+      "en": "Delete Dictionary"
+    },
+    "dictionary-item:create": {
+      "zh": "新增字典项",
+      "en": "Create Dictionary Item"
+    },
+    "dictionary-item:update": {
+      "zh": "编辑字典项",
+      "en": "Update Dictionary Item"
+    },
+    "dictionary-item:delete": {
+      "zh": "删除字典项",
+      "en": "Delete Dictionary Item"
+    },
+    "user:create": {
+      "zh": "新增用户",
+      "en": "Create User"
+    },
+    "user:update": {
+      "zh": "编辑用户",
+      "en": "Update User"
+    },
+    "user:status": {
+      "zh": "修改用户状态",
+      "en": "Change User Status"
+    },
+    "user:delete": {
+      "zh": "删除用户",
+      "en": "Delete User"
+    },
+    "user:reset-password": {
+      "zh": "重置用户密码",
+      "en": "Reset User Password"
+    },
+    "role:create": {
+      "zh": "新增角色",
+      "en": "Create Role"
+    },
+    "role:update": {
+      "zh": "编辑角色",
+      "en": "Update Role"
+    },
+    "role:status": {
+      "zh": "修改角色状态",
+      "en": "Change Role Status"
+    },
+    "role:permissions": {
+      "zh": "更新角色权限",
+      "en": "Update Role Permissions"
+    },
+    "role:delete": {
+      "zh": "删除角色",
+      "en": "Delete Role"
+    },
+    "permission:create": {
+      "zh": "新增权限",
+      "en": "Create Permission"
+    },
+    "permission:update": {
+      "zh": "编辑权限",
+      "en": "Update Permission"
+    },
+    "permission:status": {
+      "zh": "修改权限状态",
+      "en": "Change Permission Status"
+    },
+    "permission:delete": {
+      "zh": "删除权限",
+      "en": "Delete Permission"
+    },
+    "department:create": {
+      "zh": "新增部门",
+      "en": "Create Department"
+    },
+    "department:update": {
+      "zh": "编辑部门",
+      "en": "Update Department"
+    },
+    "department:status": {
+      "zh": "修改部门状态",
+      "en": "Change Department Status"
+    },
+    "department:delete": {
+      "zh": "删除部门",
+      "en": "Delete Department"
+    },
+    "job:create": {
+      "zh": "新增岗位",
+      "en": "Create Job"
+    },
+    "job:update": {
+      "zh": "编辑岗位",
+      "en": "Update Job"
+    },
+    "job:status": {
+      "zh": "修改岗位状态",
+      "en": "Change Job Status"
+    },
+    "job:delete": {
+      "zh": "删除岗位",
+      "en": "Delete Job"
+    },
+    "session:kick": {
+      "zh": "强制退出会话",
+      "en": "Force Logout"
+    }
+  },
+  "errors": {
+    "AUTHORIZATION_ERROR": {
+      "zh": "授权检查失败",
+      "en": "Authorization check failed"
+    },
+    "AUTHORIZATION_REBUILD_PENDING": {
+      "zh": "修改已保存，但权限数据需要重新构建",
+      "en": "Change saved; authorization projection must be rebuilt"
+    },
+    "AUTHORIZATION_UNAVAILABLE": {
+      "zh": "授权服务暂不可用",
+      "en": "Authorization temporarily unavailable"
+    },
+    "CAPTCHA_INVALID": {
+      "zh": "验证码错误或已过期",
+      "en": "Captcha incorrect or expired"
+    },
+    "CAPTCHA_UNAVAILABLE": {
+      "zh": "验证码服务不可用",
+      "en": "Captcha service unavailable"
+    },
+    "CONFLICT": {
+      "zh": "记录已存在",
+      "en": "Record already exists"
+    },
+    "CURRENT_PASSWORD_INVALID": {
+      "zh": "当前密码错误",
+      "en": "Current password is incorrect"
+    },
+    "CURRENT_USER_FAILED": {
+      "zh": "获取当前用户失败",
+      "en": "Failed to load current user"
+    },
+    "DATA_SCOPE_FORBIDDEN": {
+      "zh": "数据超出当前用户权限范围",
+      "en": "Outside current user's data scope"
+    },
+    "DEPARTMENT_CODE_EXISTS": {
+      "zh": "部门编码已存在",
+      "en": "Department code already exists"
+    },
+    "DEPARTMENT_CYCLE": {
+      "zh": "部门上级不能形成循环",
+      "en": "Department parent would create a cycle"
+    },
+    "DEPARTMENT_HAS_CHILDREN": {
+      "zh": "请先删除子部门",
+      "en": "Delete child departments first"
+    },
+    "DEPARTMENT_INVALID": {
+      "zh": "部门未启用或不存在",
+      "en": "Department is disabled or does not exist"
+    },
+    "DEPARTMENT_IN_USE": {
+      "zh": "部门已被用户或角色引用",
+      "en": "Department is referenced by users or roles"
+    },
+    "DEPARTMENT_LIST_FAILED": {
+      "zh": "获取部门失败",
+      "en": "Failed to load departments"
+    },
+    "DEPARTMENT_NOT_FOUND": {
+      "zh": "部门不存在",
+      "en": "Department not found"
+    },
+    "DEPARTMENT_PARENT_NOT_FOUND": {
+      "zh": "上级部门不存在",
+      "en": "Parent department not found"
+    },
+    "DEPARTMENT_ROOT_PROTECTED": {
+      "zh": "根部门受保护",
+      "en": "Root department is protected"
+    },
+    "DICTIONARY_CODE_IMMUTABLE": {
+      "zh": "字典编码不能修改",
+      "en": "Dictionary code cannot be changed"
+    },
+    "DICTIONARY_CONFLICT": {
+      "zh": "字典编码或值已存在",
+      "en": "Dictionary code or value already exists"
+    },
+    "DICTIONARY_IN_USE": {
+      "zh": "请先删除字典项",
+      "en": "Delete dictionary items first"
+    },
+    "DICTIONARY_ITEM_NOT_FOUND": {
+      "zh": "字典项不存在",
+      "en": "Dictionary item not found"
+    },
+    "DICTIONARY_NOT_FOUND": {
+      "zh": "字典不存在",
+      "en": "Dictionary not found"
+    },
+    "DICTIONARY_OPERATION_FAILED": {
+      "zh": "字典操作失败",
+      "en": "Dictionary operation failed"
+    },
+    "FORBIDDEN": {
+      "zh": "无权限执行此操作",
+      "en": "Permission denied"
+    },
+    "FORCE_LOGOUT_FAILED": {
+      "zh": "强制退出失败",
+      "en": "Failed to force logout"
+    },
+    "INTERNAL_ERROR": {
+      "zh": "服务器内部错误",
+      "en": "Internal server error"
+    },
+    "INVALID_ARGUMENT": {
+      "zh": "请求参数不正确",
+      "en": "Invalid request parameters"
+    },
+    "INVALID_CREDENTIALS": {
+      "zh": "用户名或密码错误",
+      "en": "Username or password is incorrect"
+    },
+    "JOB_CODE_EXISTS": {
+      "zh": "岗位编码已存在",
+      "en": "Job code already exists"
+    },
+    "JOB_CODE_IMMUTABLE": {
+      "zh": "岗位编码不能修改",
+      "en": "Job code cannot be changed"
+    },
+    "JOB_INVALID": {
+      "zh": "岗位未启用或不存在",
+      "en": "One or more jobs are disabled or missing"
+    },
+    "JOB_IN_USE": {
+      "zh": "岗位已被用户引用",
+      "en": "Job is referenced by users"
+    },
+    "JOB_LIST_FAILED": {
+      "zh": "获取岗位失败",
+      "en": "Failed to load jobs"
+    },
+    "JOB_NOT_FOUND": {
+      "zh": "岗位不存在",
+      "en": "Job not found"
+    },
+    "LAST_SUPER_ADMIN": {
+      "zh": "不能禁用或删除最后一位超级管理员",
+      "en": "The last super administrator cannot be disabled or deleted"
+    },
+    "LOGIN_FAILED": {
+      "zh": "登录失败",
+      "en": "Login failed"
+    },
+    "LOGIN_LOGS_FAILED": {
+      "zh": "获取登录日志失败",
+      "en": "Failed to load login logs"
+    },
+    "LOGOUT_FAILED": {
+      "zh": "退出登录失败",
+      "en": "Logout failed"
+    },
+    "MANAGEMENT_FAILED": {
+      "zh": "管理操作失败",
+      "en": "Management operation failed"
+    },
+    "MENUS_FAILED": {
+      "zh": "获取菜单失败",
+      "en": "Failed to load menus"
+    },
+    "MUST_CHANGE_PASSWORD": {
+      "zh": "请先修改密码再使用管理功能",
+      "en": "Change your password before using admin APIs"
+    },
+    "NOT_FOUND": {
+      "zh": "资源不存在",
+      "en": "Resource not found"
+    },
+    "ONLINE_SESSIONS_FAILED": {
+      "zh": "获取在线会话失败",
+      "en": "Failed to load online sessions"
+    },
+    "ONLINE_SESSION_NOT_FOUND": {
+      "zh": "在线会话不存在",
+      "en": "Online session not found"
+    },
+    "OPERATION_LOGS_FAILED": {
+      "zh": "获取操作日志失败",
+      "en": "Failed to load operation logs"
+    },
+    "ORGANIZATION_OPERATION_FAILED": {
+      "zh": "组织操作失败",
+      "en": "Organization operation failed"
+    },
+    "PASSWORD_INVALID": {
+      "zh": "密码不符合要求",
+      "en": "Password does not meet requirements"
+    },
+    "PROFILE_UPDATE_FAILED": {
+      "zh": "更新资料失败",
+      "en": "Failed to update profile"
+    },
+    "PROTECTED_RECORD": {
+      "zh": "系统记录受保护",
+      "en": "System record is protected"
+    },
+    "RECORD_REFERENCED": {
+      "zh": "记录仍被引用",
+      "en": "Record is still referenced"
+    },
+    "ROLE_INVALID": {
+      "zh": "角色未启用或不存在",
+      "en": "One or more roles are disabled or missing"
+    },
+    "ROLE_LEVEL_FORBIDDEN": {
+      "zh": "不能分配或管理高于自身级别的角色",
+      "en": "Cannot assign or manage a role above your level"
+    },
+    "SECURITY_FAILED": {
+      "zh": "获取安全状态失败",
+      "en": "Failed to load security status"
+    },
+    "SELF_OPERATION_FORBIDDEN": {
+      "zh": "无法对当前用户执行此操作",
+      "en": "Cannot perform this operation on the current user"
+    },
+    "SESSIONS_FAILED": {
+      "zh": "获取会话失败",
+      "en": "Failed to load sessions"
+    },
+    "SESSION_INVALID": {
+      "zh": "会话无效或已过期",
+      "en": "Session is invalid or expired"
+    },
+    "SESSION_NOT_FOUND": {
+      "zh": "会话不存在",
+      "en": "Session not found"
+    },
+    "SESSION_REVOKE_FAILED": {
+      "zh": "撤销会话失败",
+      "en": "Failed to revoke session"
+    },
+    "SESSION_UNAVAILABLE": {
+      "zh": "会话服务暂不可用",
+      "en": "Session service unavailable"
+    },
+    "SUPER_ADMIN_REQUIRED": {
+      "zh": "需要超级管理员权限",
+      "en": "Super administrator permission is required"
+    },
+    "SYSTEM_DICTIONARY_PROTECTED": {
+      "zh": "系统字典或必需项受保护",
+      "en": "System dictionary or required item is protected"
+    },
+    "UNAUTHORIZED": {
+      "zh": "需要登录",
+      "en": "Authentication required"
+    },
+    "USERNAME_EXISTS": {
+      "zh": "用户名已存在",
+      "en": "Username already exists"
+    },
+    "USER_NOT_FOUND": {
+      "zh": "用户不存在",
+      "en": "User not found"
+    },
+    "USER_OPERATION_FAILED": {
+      "zh": "用户操作失败",
+      "en": "User operation failed"
+    },
+    "VALIDATION_ERROR": {
+      "zh": "请求校验失败",
+      "en": "Request validation failed"
+    }
+  }
+}

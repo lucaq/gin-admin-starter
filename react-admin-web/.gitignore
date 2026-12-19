@@ -1,0 +1,18 @@
+# dependencies
+/node_modules
+
+# testing
+/coverage
+
+# build and local tooling
+/dist
+*.tsbuildinfo
+.DS_Store
+
+# debug
+npm-debug.log*
+.pnpm-debug.log*
+
+# environment
+.env*
+!.env.example

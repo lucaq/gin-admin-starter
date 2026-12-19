@@ -1,0 +1,55 @@
+# Environment and credentials (commit examples only)
+.env
+.env.*
+.envrc
+!.env.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+secrets/
+credentials/
+private/
+
+# Local dependencies and generated output
+node_modules/
+.pnpm-store/
+dist/
+coverage/
+coverage.out
+*.tsbuildinfo
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.pnpm-debug.log*
+tmp/
+.cache/
+.vite/
+
+# Local data and backups
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.dump
+*.bak
+*.backup
+*.local
+
+# Operating system and editor files
+.DS_Store
+._*
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Python configuration helper/test artifacts
+__pycache__/
+*.py[cod]

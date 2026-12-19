@@ -1,21 +1,74 @@
 # Gin Admin Starter
 
-**One Gin API. Two admin frontends.**
+**One Gin backend. Two admin frontends. A foundation for your business applications.**
 
-A reusable full-stack template for building management systems with Go. Choose **Vue 3 + Element Plus** or **React 19 + Ant Design**, and work with the same API, permission model, database and session infrastructure. Extend the business modules instead of rebuilding the administration foundation for each project.
+Gin Admin Starter is a reusable Go/Gin project foundation with a complete administration system and a separate application API. Choose **Vue 3 + Element Plus** or **React 19 + Ant Design** for your admin UI, and connect your own Web, H5, mini-program, iOS or Android clients to the application API. Start with your business logic instead of rebuilding accounts, permissions, authentication and infrastructure for each project.
 
 English · [简体中文](README.zh-CN.md)
 
-## Overview
+## Features
 
-- **Administration:** users, roles, menu and button permissions, departments, positions, dictionaries, online sessions and operation logs.
-- **Access control:** Casbin-backed server-side RBAC and five role-based data scopes. Frontends render navigation and actions from backend permissions; they do not replace server authorization.
-- **Authentication:** independent admin and application-member realms, JWT access tokens, rotating refresh tokens, Redis-backed session validation, multi-device sessions, one-time login CAPTCHA for administrators, and enforced initial/reset password changes.
-- **Bilingual UI:** English by default, with a Simplified Chinese switch on login and in the admin header. The language preference is remembered locally.
-- **Two color palettes:** blue (default) and green, switchable on login and in the admin header and remembered locally.
-- **Consistent admin layout:** responsive sign-in, sidebar and cards, organization-tree user filtering, optional visited-page tabs and palette-aware starter branding; each frontend retains its native component library.
-- **Developer workflow:** Docker Compose, Air and Vite hot reload, Goose database migrations, project/brand initializers, and a common Makefile.
-- **Real API, not a mock:** both admin frontends connect to the same backend. The application-facing member API is an extension foundation, not a customer-facing app, and does not include public registration or a member management screen.
+### Administration and access control
+
+- **Management modules:** users, roles, menus, button permissions, departments, positions, dictionaries, online sessions and operation logs.
+- **Server-side RBAC:** Casbin verifies action permissions on protected endpoints; the admin UIs use backend permissions to control visible menus and buttons.
+- **Five data scopes:** all, own department, department and descendants, self, and selected departments. Applicable backend operations enforce the authorized data scope.
+- **Account security:** one-time administrator login CAPTCHA, failed-login lockout, mandatory initial/reset password changes, and login and operation auditing.
+
+### Authentication and multi-client API
+
+- **Separate identities:** administrator and application-member accounts have independent authentication contexts, JWT signing keys and audiences; tokens cannot be used across the two API boundaries.
+- **Server-side sessions:** JWT access tokens are backed by account and Redis session checks; refresh tokens rotate, and refresh-token replay invalidates the affected session. Independent devices can sign in and sign out separately.
+- **Account disabling:** server-side member status checks and session invalidation reject subsequent requests, including those with unexpired access tokens. Re-enabling a member does not restore old sessions.
+- **API contracts:** [Admin OpenAPI](gin-admin-api/api/openapi/admin.yaml) and [App OpenAPI](gin-admin-api/api/openapi/app.yaml) document the two HTTP boundaries. The app API includes username/password login, refresh, current identity and logout.
+
+| Session policy (configurable defaults) | Admin | Application member |
+| --- | --- | --- |
+| Access token | 15 minutes | 1 hour |
+| Session lifetime | 30 minutes idle; maximum 24 hours since login | Rolling 90 days since last successful refresh |
+| Session storage | MySQL + Redis (audit history retained) | Redis only; account stored in MySQL |
+
+### Admin frontend experience
+
+- **Two interchangeable implementations:** React + Ant Design and Vue + Element Plus use the same real API; no runtime mock.
+- **Bilingual and themeable:** English by default, Simplified Chinese switch, blue/green palettes, and palette-aware default logo and favicon. Preferences persist locally.
+- **Consistent layout:** responsive sign-in, sidebar and cards, organization-tree user filtering and optional visited-page tabs, with each frontend retaining its native component library.
+
+### Developer and AI-assisted workflow
+
+- **Development tooling:** Docker Compose, Air/Vite hot reload, a common Makefile and versioned Goose migrations.
+- **Project customization:** backend and frontend brand initializers; choose either admin frontend, both, or API only.
+- **AI-ready guidance:** [AGENTS.md](AGENTS.md) defines frontend selection, permission and API conventions, downstream customization and validation rules for coding agents.
+- **Quality checks:** GitHub Actions runs configuration and shared-catalog checks, Go tests (including race detection), frontend tests and builds, and dependency vulnerability scans.
+
+## Architecture at a glance
+
+```mermaid
+flowchart TB
+    AdminUI["React admin / Vue admin (included)"]
+    Clients["Web / H5 / Mini-program / iOS / Android (build your own)"]
+    subgraph Backend["Go / Gin backend"]
+        AdminAPI["/api/admin/v1"]
+        AppAPI["/api/app/v1"]
+        AdminAuth["Admin authentication + Casbin RBAC"]
+        MemberAuth["Member authentication + session validation"]
+        System["Management modules"]
+        Business["Your business modules (extend)"]
+        AdminAPI --> AdminAuth --> System
+        AppAPI --> MemberAuth --> Business
+        AdminAuth -. authorized business operations .-> Business
+    end
+    AdminUI --> AdminAPI
+    Clients --> AppAPI
+    System --> DB[("MySQL")]
+    Business --> DB
+    AdminAuth --> Cache[("Redis")]
+    MemberAuth --> Cache
+    AdminAuth --> DB
+    MemberAuth --> DB
+```
+
+**What's included:** a reusable administration system, both management UIs, and the foundation for independently authenticated business clients. **What you build:** your customer-facing clients, business APIs and product-specific registration or third-party sign-in (e.g. Apple or WeChat). Public member registration and a member-management admin screen are not included. For client security and extension guidelines, see [Architecture](docs/architecture.md) and [Authentication details (中文)](gin-admin-api/docs/authentication.md).
 
 ## Preview
 

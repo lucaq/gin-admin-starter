@@ -1,21 +1,74 @@
 # Gin Admin Starter
 
-**一套 Gin 后端，两套管理端。**
+**一套 Gin 后端，两套管理端，多终端业务开发基础。**
 
-面向 Go 开发者的通用全栈后台管理模板。按需选择 **Vue 3 + Element Plus** 或 **React 19 + Ant Design**，复用同一套 API、权限体系、数据库和会话基础设施，从业务模块开始开发，而不必为每个项目重新搭建后台基础能力。
+Gin Admin Starter 是一套基于 Go/Gin 的可复用项目基础，提供完整的后台管理系统和独立的前台应用 API。管理端可选择 **Vue 3 + Element Plus** 或 **React 19 + Ant Design**；业务前台可自行开发 Web、H5、小程序、iOS、Android 客户端，统一接入应用 API。从业务逻辑开始开发，不必为每个项目重复搭建账号、权限、认证和基础设施。
 
 [English](README.md) · 简体中文
 
 ## 核心功能
 
-- **后台管理：** 用户、角色、菜单和按钮权限、部门、岗位、字典、在线会话及操作日志。
-- **访问控制：** 基于 Casbin 的服务端 RBAC，以及五种角色数据范围。前端按后端权限渲染导航和操作，但不能取代后端鉴权。
-- **身份认证：** 后台管理员与前台会员各自独立，JWT Access Token、Refresh Token 轮换、Redis 会话校验、多端会话、管理员一次性登录验证码、初始及重置密码强制修改。
-- **中英文界面：** 默认英文，登录页与后台顶部均可切换简体中文，本地记住选择。
-- **双配色主题：** 默认蓝色，可在登录页和后台顶部切换绿色，本地记住选择。
-- **统一界面：** 响应式登录页、侧边菜单与卡片风格、组织树用户筛选、可选访问标签栏，以及随配色切换的默认 Logo 与 Favicon；保留各自原生组件库。
-- **工程化：** Docker Compose、Air/Vite 热更新、Goose 数据库迁移、项目与品牌初始化工具、统一 Makefile。
-- **连接真实 API：** 两套管理端均使用实际后端，不使用运行时 Mock。前台会员 API 是业务扩展基础，不包含面向用户的 App、公开注册或会员管理界面。
+### 后台管理与权限控制
+
+- **管理模块：** 用户、角色、菜单、按钮权限、部门、岗位、字典、在线会话及操作日志。
+- **服务端 RBAC：** 基于 Casbin 校验接口操作权限，管理端根据后端权限控制菜单及按钮的显示。
+- **五种数据权限范围：** 全部、本部门、本部门及下级、仅本人、自定义部门。适用的后端操作同时校验数据范围。
+- **账号安全：** 管理员一次性登录验证码、失败登录锁定、首次及重置密码强制修改、登录和操作审计。
+
+### 认证体系与多终端 API
+
+- **前后台账号独立：** 管理员和普通会员使用独立认证上下文、JWT 签名密钥及 audience，两类 Token 不可跨 API 使用。
+- **服务端会话：** JWT Access Token 结合账号状态及 Redis 会话校验，Refresh Token 轮换，重放旧 Refresh Token 会使对应会话失效。各设备可独立登录、独立退出。
+- **账号禁用：** 服务端检查会员状态并处理会话失效，后续请求即使 Access Token 未过期也会被拒绝；恢复账号不会恢复旧会话。
+- **API 接口契约：** 提供[后台 OpenAPI](gin-admin-api/api/openapi/admin.yaml)及[前台 OpenAPI](gin-admin-api/api/openapi/app.yaml)，前台 API 内置用户名密码登录、刷新、获取当前身份及退出登录。
+
+| 会话策略（可配置默认值） | 后台管理员 | 前台普通会员 |
+| --- | --- | --- |
+| Access Token | 15 分钟 | 1 小时 |
+| 会话期限 | 闲置 30 分钟，登录后最长 24 小时 | 每次成功刷新后续期 90 天 |
+| 会话存储 | MySQL + Redis，保留审计历史 | 会话仅 Redis，账号存 MySQL |
+
+### 管理端体验
+
+- **两套管理端可选：** React + Ant Design、Vue + Element Plus 共用真实后端 API，不使用运行时 Mock。
+- **中英文及主题：** 默认英文，可切换简体中文；蓝绿配色、随主题切换的默认 Logo 和 Favicon，偏好本地保存。
+- **统一界面：** 响应式登录页、侧边菜单和卡片风格、组织树用户筛选、可选访问标签栏，同时保留各自原生组件库。
+
+### 开发与 AI 二次开发
+
+- **工程化：** Docker Compose、Air/Vite 热更新、统一 Makefile、带版本号的 Goose 数据库迁移。
+- **项目定制：** 前后端项目与品牌初始化，可选择一套管理端、两套管理端或仅 API。
+- **AI 开发指引：** [AGENTS.md](AGENTS.md) 约定前端选择、权限与 API 规范、派生项目定制及验证流程，方便编码 Agent 按项目约束扩展。
+- **质量检查：** GitHub Actions 自动检查配置和共享词表/配色、Go 测试（含并发竞争检测）、前端测试及构建、依赖漏洞扫描。
+
+## 架构概览
+
+```mermaid
+flowchart TB
+    AdminUI["React 管理端 / Vue 管理端（已提供）"]
+    Clients["Web / H5 / 小程序 / iOS / Android（自行开发）"]
+    subgraph Backend["Go / Gin 后端"]
+        AdminAPI["/api/admin/v1"]
+        AppAPI["/api/app/v1"]
+        AdminAuth["管理员认证 + Casbin RBAC"]
+        MemberAuth["会员认证 + 会话校验"]
+        System["后台管理模块"]
+        Business["业务模块（按需扩展）"]
+        AdminAPI --> AdminAuth --> System
+        AppAPI --> MemberAuth --> Business
+        AdminAuth -. 授权的业务管理操作 .-> Business
+    end
+    AdminUI --> AdminAPI
+    Clients --> AppAPI
+    System --> DB[("MySQL")]
+    Business --> DB
+    AdminAuth --> Cache[("Redis")]
+    MemberAuth --> Cache
+    AdminAuth --> DB
+    MemberAuth --> DB
+```
+
+**模板已提供：** 通用后台管理、两套管理界面及独立认证的前台 API 基础。**需自行开发：** 面向用户的客户端、业务 API、产品所需的注册和第三方登录（如微信、Apple 登录）。模板不包含公开会员注册接口或会员管理后台页面。客户端安全与扩展方式详见[架构说明](docs/architecture.md)及[认证与会话规则](gin-admin-api/docs/authentication.md)。
 
 ## 界面预览
 

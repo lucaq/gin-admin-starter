@@ -86,7 +86,7 @@ func New() (*App, error) {
 	repository := repository.New(db, cfg.Admin.Auth)
 	authorizationService := service.NewAuthorizationService(repository, authorization)
 	if err := authorizationService.Rebuild(ctx); err != nil {
-		return nil, err
+		log.Warn("admin authorization unavailable at startup")
 	}
 	adminSessionStore := platformsession.NewStore(redisClient, cfg.Redis.KeyPrefix+"admin:")
 	adminAuthService := service.NewAdminAuthService(
@@ -149,6 +149,7 @@ func New() (*App, error) {
 }
 
 func (a *App) Run(ctx context.Context) error {
+	go a.authz.Monitor(ctx)
 	errorsChannel := make(chan error, 1)
 	go func() {
 		a.log.Info("starting HTTP server", "address", a.server.Addr, "environment", a.config.App.Environment)

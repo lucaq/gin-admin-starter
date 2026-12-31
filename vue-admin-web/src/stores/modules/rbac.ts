@@ -109,35 +109,25 @@ export const useRbacStore = defineStore('rbac', () => {
   }
 
   async function saveUser(record: AdminUserRecord, initialPassword = '') {
-    const current = state.value.users.find((item) => item.id === record.id)
     const saved = record.id
       ? await adminApi.updateUser(record)
       : await adminApi.createUser(record, initialPassword)
-    if (record.id && current && current.status !== record.status) {
-      await adminApi.setUserStatus(record.id, record.status)
-      saved.status = record.status
-      saved.enabled = record.status === 'ACTIVE'
-    }
     upsert(state.value.users, saved)
     return saved
   }
 
-  async function setUserStatus(id: number, status: UserStatus) {
-    await adminApi.setUserStatus(id, status)
-    const user = state.value.users.find((item) => item.id === id)
-    if (user) {
-      user.status = status
-      user.enabled = status === 'ACTIVE'
-    }
+  async function setUserStatus(id: number, status: UserStatus, revision: string | undefined) {
+    await adminApi.setUserStatus(id, status, revision)
+    await loadCoreData(true)
   }
-
-  async function deleteUser(id: number) {
-    await adminApi.deleteUser(id)
+  async function deleteUser(id: number, revision: string | undefined) {
+    await adminApi.deleteUser(id, revision)
     state.value.users = state.value.users.filter((item) => item.id !== id)
   }
 
-  function resetUserPassword(id: number, newPassword: string) {
-    return adminApi.resetUserPassword(id, newPassword)
+  async function resetUserPassword(id: number, newPassword: string, revision: string | undefined) {
+    await adminApi.resetUserPassword(id, newPassword, revision)
+    await loadCoreData(true)
   }
 
   async function saveRole(record: RoleRecord) {

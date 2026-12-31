@@ -260,7 +260,7 @@ export class TaskModel {
         !document.hidden &&
         navigator.onLine
       )
-        void this.load()
+        void this.load(undefined, undefined, true)
     }
     const timer = intervals[this.res] ? window.setInterval(refresh, intervals[this.res] * 1000) : 0
     document.addEventListener('visibilitychange', refresh)
@@ -299,7 +299,7 @@ export class TaskModel {
   set(k: string, v: string) {
     this.update({ filters: { ...this.state.filters, [k]: v }, auto: false })
   }
-  async load(page = this.state.page, filters = this.state.filters) {
+  async load(page = this.state.page, filters = this.state.filters, background = false) {
     this.controller?.abort()
     const c = new AbortController()
     this.controller = c
@@ -313,6 +313,7 @@ export class TaskModel {
       const data = await apiRequest<Row>({
         url: '/tasks/' + this.res,
         params,
+        headers: background ? { 'X-Request-Mode': 'background' } : undefined,
         signal: c.signal,
       })
       if (!c.signal.aborted && identity() === this.owner) this.update({ data, error: '' })

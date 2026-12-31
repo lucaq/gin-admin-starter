@@ -6,6 +6,10 @@ info:
     管理端认证、员工、角色、权限节点、组织、字典和监控 API 的实际契约。
     所有接口均位于 /api/admin/v1；除明确标记为公开的接口外均需 Bearer 访问令牌。
     认证基础设施故障返回 503 SESSION_UNAVAILABLE，客户端不得将其视为登出。
+    只有自动读取使用 X-Request-Mode 值 background，放弃本次续期。所有授权判断照常执行。公共 /readyz 检查数据库和 Redis，/readyz/admin 另查权限同步。
+    主库授权修订不可用返回 503 AUTHORIZATION_UNAVAILABLE。受保护写的权限已发生变化返回 409 AUTHORIZATION_CHANGED。提交结果无法判断返回 503 COMMIT_UNKNOWN，核对事实后再操作。
+    JSON 默认上限 1 MiB，登录和刷新 8 KiB，任务命令 4 KiB。超限返回 413 PAYLOAD_TOO_LARGE。
+    编辑版本使用正整数十进制字符串，过期返回 409 USER_REVISION_CONFLICT。密码长度下限按 Unicode 码点计算（默认 10，包含 ASCII 字母和数字），UTF-8 上限 72 字节，验证历史口令不设新密码下限。
     初始或重置密码必须修改时，除 me、menus、password、logout 和公开登录/刷新/验证码外，所有管理端 API 返回 403 MUST_CHANGE_PASSWORD。刷新令牌不解除此限制。
 servers:
   - url: /
@@ -29,6 +33,7 @@ paths:
       summary: 任务概览
       description: 需要 task:overview。按可见范围返回脱敏摘要。
       parameters:
+        - { $ref: '#/components/parameters/RequestMode' }
         - { name: window, in: query, schema: { type: string, enum: [1h, 24h, 7d, 30d] } }
       responses:
         '200':
@@ -55,6 +60,7 @@ paths:
       summary: 任务分页
       description: 需要 task:list。按可见范围返回脱敏摘要。
       parameters:
+        - { $ref: '#/components/parameters/RequestMode' }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - { name: id, in: query, schema: { type: string, maxLength: 256 } }
@@ -181,6 +187,7 @@ paths:
       summary: 定时计划分页
       description: 需要 task:schedule:list。按可见范围返回脱敏摘要。
       parameters:
+        - { $ref: '#/components/parameters/RequestMode' }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - { name: name, in: query, schema: { type: string, maxLength: 256 } }
@@ -331,6 +338,7 @@ paths:
       summary: 实例分页
       description: 需要 task:worker:list。按可见范围返回脱敏摘要。
       parameters:
+        - { $ref: '#/components/parameters/RequestMode' }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - { name: id, in: query, schema: { type: string, maxLength: 256 } }
@@ -461,6 +469,7 @@ paths:
                   properties: { inherit: { const: true } }
                   not: { required: [concurrency] }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200':
           description: 修改共享并发限制
           content:
@@ -586,6 +595,7 @@ paths:
                 reason: { type: string, minLength: 1, maxLength: 200 }
                 mode: { type: string, enum: [advance, relaunch] }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200':
           description: 提前重试或重新发起
           content:
@@ -625,6 +635,7 @@ paths:
                 revision: { type: string, pattern: '^[a-f0-9]{64}$', description: 来自目标详情或指定消费者的确认版本 }
                 reason: { type: string, minLength: 1, maxLength: 200 }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200':
           description: 仅核对原单
           content:
@@ -664,6 +675,7 @@ paths:
                 revision: { type: string, pattern: '^[a-f0-9]{64}$', description: 来自目标详情或指定消费者的确认版本 }
                 reason: { type: string, minLength: 1, maxLength: 200 }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200':
           description: 按业务操作整批取消
           content:
@@ -704,6 +716,7 @@ paths:
                 reason: { type: string, minLength: 1, maxLength: 200 }
                 enabled: { type: boolean }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200':
           description: 更新计划启用状态
           content:
@@ -743,6 +756,7 @@ paths:
                 revision: { type: string, pattern: '^[a-f0-9]{64}$', description: 来自目标详情或指定消费者的确认版本 }
                 reason: { type: string, minLength: 1, maxLength: 200 }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200':
           description: 人工入队一次
           content:
@@ -783,6 +797,7 @@ paths:
                 reason: { type: string, minLength: 1, maxLength: 200 }
                 consumer: { type: string, maxLength: 64 }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200':
           description: 按单个消费者重投
           content:
@@ -823,6 +838,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/LoginRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200': { $ref: '#/components/responses/BootstrapResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -841,6 +857,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RefreshRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200':
           description: 令牌已轮换
           content:
@@ -899,6 +916,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/ProfileRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '204': { description: 已修改 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -914,6 +932,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/PasswordRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '204': { description: 已修改 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1014,6 +1033,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/CreateUserRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '201':
           description: 已创建
           content:
@@ -1049,6 +1069,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/UpdateUserRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200':
           description: 已修改
           content:
@@ -1062,8 +1083,15 @@ paths:
       tags: [Users]
       summary: 软删除员工
       operationId: deleteAdminUser
+      parameters:
+        - name: expected_revision
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/EditRevision' }
       description: 需要权限 user:del；同时撤销该员工会话。
       responses:
+        '503': { description: Authorization unavailable or outcome unknown }
+        '400': { description: Invalid or missing revision }
         '204': { description: 已删除 }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1082,6 +1110,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/UserStatusRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
+        '503': { description: Authorization unavailable or outcome unknown }
         '204': { description: 已修改 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1101,6 +1131,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/ResetPasswordRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
+        '503': { description: Authorization unavailable or outcome unknown }
         '204': { description: 已重置 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1134,6 +1166,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RoleRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '201': { $ref: '#/components/responses/RoleChangeResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1162,6 +1195,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RoleUpdateRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200': { $ref: '#/components/responses/RoleChangeResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1190,6 +1224,7 @@ paths:
       requestBody:
         $ref: '#/components/requestBodies/EnabledBody'
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200': { $ref: '#/components/responses/RoleChangeResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1217,6 +1252,7 @@ paths:
                   type: array
                   items: { type: integer, format: int64, minimum: 1 }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200': { $ref: '#/components/responses/RoleChangeResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1245,6 +1281,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/PermissionNodeRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '201': { $ref: '#/components/responses/PermissionNodeChangeResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1275,6 +1312,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/PermissionNodeRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200': { $ref: '#/components/responses/PermissionNodeChangeResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1302,6 +1340,7 @@ paths:
       requestBody:
         $ref: '#/components/requestBodies/EnabledBody'
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200': { $ref: '#/components/responses/PermissionNodeChangeResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1332,6 +1371,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/DepartmentRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '201': { $ref: '#/components/responses/DepartmentResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1350,6 +1390,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/DepartmentRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200': { $ref: '#/components/responses/DepartmentResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1376,6 +1417,7 @@ paths:
       requestBody:
         $ref: '#/components/requestBodies/EnabledBody'
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '204': { description: 已修改 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1408,6 +1450,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/JobRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '201': { $ref: '#/components/responses/JobResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1426,6 +1469,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/JobUpdateRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200': { $ref: '#/components/responses/JobResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1452,6 +1496,7 @@ paths:
       requestBody:
         $ref: '#/components/requestBodies/EnabledBody'
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '204': { description: 已修改 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1498,6 +1543,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/DictionaryTypeRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '201': { $ref: '#/components/responses/DictionaryTypeResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1516,6 +1562,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/DictionaryTypeRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200': { $ref: '#/components/responses/DictionaryTypeResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1556,6 +1603,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/DictionaryItemRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '201': { $ref: '#/components/responses/DictionaryItemResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1575,6 +1623,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/DictionaryItemRequest' }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200': { $ref: '#/components/responses/DictionaryItemResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1648,6 +1697,12 @@ components:
       bearerFormat: JWT
       description: 后台员工访问令牌，audience 为 Admin；前台会员令牌不可用于此 API。
   parameters:
+    RequestMode:
+      in: header
+      name: X-Request-Mode
+      required: false
+      description: 自动请求不延长员工会话。其他值按普通请求处理。
+      schema: { type: string, enum: [background] }
     NumericId:
       name: id
       in: path
@@ -1690,6 +1745,10 @@ components:
             properties:
               enabled: { type: boolean }
   schemas:
+    EditRevision:
+      type: string
+      pattern: '^[1-9][0-9]{0,19}$'
+      description: Positive uint64 decimal string, at most 18446744073709551615
     TaskRecord:
       type: object
       description: 资源视图。时间为 UTC RFC3339，未知时间为 null。动作权限按当前状态和策略计算，写入时重新检查。
@@ -1769,7 +1828,7 @@ components:
       required: [username, password, captcha_id, captcha_answer]
       properties:
         username: { type: string, minLength: 2, maxLength: 64 }
-        password: { type: string, minLength: 8, maxLength: 128, format: password }
+        password: { type: string, minLength: 1, maxLength: 128, format: password }
         remember: { type: boolean, default: false }
         captcha_id: { type: string, minLength: 32, maxLength: 32, pattern: '^[0-9a-f]{32}$' }
         captcha_answer: { type: string, minLength: 1, maxLength: 3, pattern: '^\d{1,3}$' }
@@ -1970,8 +2029,9 @@ components:
       enum: [ENABLED, DISABLED]
     User:
       type: object
-      required: [id, username, nickname, primary_department_id, department, roles, role_ids, jobs, job_ids, status, is_super_admin, must_change_password, manageable, created_at, updated_at]
+      required: [edit_revision, id, username, nickname, primary_department_id, department, roles, role_ids, jobs, job_ids, status, is_super_admin, must_change_password, manageable, created_at, updated_at]
       properties:
+        edit_revision: { $ref: '#/components/schemas/EditRevision' }
         id: { type: integer, format: int64 }
         username: { type: string }
         nickname: { type: string }
@@ -2017,8 +2077,9 @@ components:
     UpdateUserRequest:
       type: object
       additionalProperties: false
-      required: [nickname, primary_department_id, role_ids, job_ids]
+      required: [expected_revision, nickname, primary_department_id, role_ids, job_ids]
       properties:
+        expected_revision: { $ref: '#/components/schemas/EditRevision' }
         nickname: { type: string, minLength: 1, maxLength: 64 }
         gender: { type: string, enum: [男, 女, 未设置] }
         phone: { type: string, maxLength: 32 }
@@ -2036,14 +2097,16 @@ components:
     UserStatusRequest:
       type: object
       additionalProperties: false
-      required: [status]
+      required: [expected_revision, status]
       properties:
+        expected_revision: { $ref: '#/components/schemas/EditRevision' }
         status: { $ref: '#/components/schemas/UserStatus' }
     ResetPasswordRequest:
       type: object
       additionalProperties: false
-      required: [new_password]
+      required: [expected_revision, new_password]
       properties:
+        expected_revision: { $ref: '#/components/schemas/EditRevision' }
         new_password: { type: string, minLength: 10, maxLength: 72, format: password, description: UTF-8 编码不得超过 72 字节 }
     UserEnvelope:
       allOf:

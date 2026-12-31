@@ -265,3 +265,7 @@ make check WEB=both
 后端另有针对 PM2 流程的[更新脚本](../gin-admin-api/scripts/deploy.sh)。使用前核对环境、Git 拉取、迁移、重启等实际影响；它不是适用于所有环境的无人值守发布或回滚方案。
 
 返回[中文版 README](../README.zh-CN.md)。
+
+## 升级至 v0.4
+
+先阅读[授权升级说明](security-upgrade.md)。先停旧 API 写入和自动重启，备份并演练迁移，部署后检查 `/readyz/admin`。同步切换管理端，保留旧表单草稿供人工核对。

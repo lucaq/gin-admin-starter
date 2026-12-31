@@ -5,10 +5,10 @@ import (
 	_ "embed"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/casbin/casbin/v3"
 	"github.com/casbin/casbin/v3/model"
-	"github.com/casbin/gorm-adapter/v3"
 	"gorm.io/gorm"
 )
 
@@ -16,32 +16,67 @@ import (
 var modelText string
 
 type Enforcer struct {
-	inner *casbin.SyncedEnforcer
-	mu    sync.RWMutex
-	ready bool
+	inner      *casbin.SyncedEnforcer
+	mu         sync.RWMutex
+	ready      bool
+	revision   uint64
+	syncPolicy func(context.Context) error
 }
 
 func New(database *gorm.DB) (*Enforcer, error) {
 	if database == nil {
 		return nil, fmt.Errorf("database is required")
 	}
-	gormadapter.TurnOffAutoMigrate(database)
-	adapter, err := gormadapter.NewAdapterByDBUseTableName(database, "", "casbin_rule")
-	if err != nil {
-		return nil, fmt.Errorf("create Casbin adapter: %w", err)
+	return NewMemory()
+}
+
+// Bind installs the read-only loader before serving requests.
+func (e *Enforcer) Bind(loader func(context.Context) error) { e.syncPolicy = loader }
+func (e *Enforcer) Sync(ctx context.Context) error {
+	if e == nil {
+		return fmt.Errorf("missing enforcer")
 	}
-	casbinModel, err := model.NewModelFromString(modelText)
-	if err != nil {
-		return nil, fmt.Errorf("parse Casbin model: %w", err)
+	if e.syncPolicy != nil {
+		return e.syncPolicy(ctx)
 	}
-	inner, err := casbin.NewSyncedEnforcer(casbinModel, adapter)
-	if err != nil {
-		return nil, fmt.Errorf("create Casbin enforcer: %w", err)
+	if !e.Ready() {
+		return fmt.Errorf("authorization unavailable")
 	}
-	if err := inner.LoadPolicy(); err != nil {
-		return nil, fmt.Errorf("load Casbin policy: %w", err)
+	return nil
+}
+
+func (e *Enforcer) Monitor(ctx context.Context) {
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+			_ = e.Sync(probe)
+			cancel()
+		}
 	}
-	return &Enforcer{inner: inner}, nil
+}
+
+type versionKey struct{}
+
+func WithRevision(ctx context.Context, rev uint64) context.Context {
+	return context.WithValue(ctx, versionKey{}, rev)
+}
+func Revision(ctx context.Context) uint64 { v, _ := ctx.Value(versionKey{}).(uint64); return v }
+func (e *Enforcer) Revision() uint64      { e.mu.RLock(); defer e.mu.RUnlock(); return e.revision }
+
+// Install swaps a complete candidate and its verified revision in one critical section.
+func (e *Enforcer) Install(candidate *Enforcer, rev uint64) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if candidate.inner == nil || rev == 0 || rev < e.revision {
+		return fmt.Errorf("invalid policy revision")
+	}
+	e.inner, e.revision, e.ready = candidate.inner, rev, true
+	return nil
 }
 
 func NewMemory() (*Enforcer, error) {
@@ -56,7 +91,7 @@ func NewMemory() (*Enforcer, error) {
 	return &Enforcer{inner: inner}, nil
 }
 
-func (e *Enforcer) Enforce(_ context.Context, subject, permission string) (bool, error) {
+func (e *Enforcer) Enforce(ctx context.Context, subject, permission string) (bool, error) {
 	if e == nil {
 		return false, fmt.Errorf("authorization enforcer is not configured")
 	}
@@ -65,14 +100,13 @@ func (e *Enforcer) Enforce(_ context.Context, subject, permission string) (bool,
 	if e.inner == nil {
 		return false, fmt.Errorf("authorization enforcer is not configured")
 	}
-	if !e.ready {
+	if !e.ready || (Revision(ctx) != 0 && Revision(ctx) != e.revision) {
 		return false, fmt.Errorf("authorization projection is not ready")
 	}
 	return e.inner.Enforce(subject, permission)
 }
 
-// Ready reports whether the in-memory policy and its persistence projection
-// were rebuilt successfully as one logical operation.
+// Ready is local health only. Each protected request calls Sync first.
 func (e *Enforcer) Ready() bool {
 	if e == nil {
 		return false

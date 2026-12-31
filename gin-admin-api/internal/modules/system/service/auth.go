@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -17,6 +18,7 @@ import (
 	"gin-admin-api/internal/modules/system/model"
 	"gin-admin-api/internal/modules/system/repository"
 	platformauth "gin-admin-api/internal/platform/auth"
+	"gin-admin-api/internal/platform/authz"
 )
 
 var (
@@ -127,6 +129,15 @@ func (s *AdminAuthService) Login(ctx context.Context, username, password string,
 		}
 		return Bootstrap{}, ErrInvalidCredentials
 	}
+	if authz.Revision(ctx) != 0 {
+		dept, err := s.repository.DepartmentByID(ctx, user.PrimaryDepartmentID)
+		if err != nil {
+			return Bootstrap{}, sessionLookupError(err)
+		}
+		if dept.Status != model.StatusEnabled {
+			return Bootstrap{}, ErrSessionInvalid
+		}
+	}
 	now := s.now().UTC()
 	if user.Status != model.UserStatusActive || (user.LockedUntil != nil && user.LockedUntil.After(now)) {
 		_ = s.recordLogin(ctx, &user.ID, username, client, false, "account unavailable")
@@ -206,7 +217,7 @@ func (s *AdminAuthService) checkCache(ctx context.Context, session model.Session
 	return nil
 }
 
-func (s *AdminAuthService) Authenticate(ctx context.Context, rawToken string) (AdminPrincipal, error) {
+func (s *AdminAuthService) Authenticate(ctx context.Context, rawToken string, background ...bool) (AdminPrincipal, error) {
 	claims, err := s.tokens.ParseAccessToken(rawToken)
 	if err != nil {
 		return AdminPrincipal{}, ErrSessionInvalid
@@ -222,6 +233,15 @@ func (s *AdminAuthService) Authenticate(ctx context.Context, rawToken string) (A
 	if user.Status != model.UserStatusActive || user.AuthVersion != claims.AuthVersion {
 		return AdminPrincipal{}, ErrSessionInvalid
 	}
+	if authz.Revision(ctx) != 0 {
+		dept, err := s.repository.DepartmentByID(ctx, user.PrimaryDepartmentID)
+		if err != nil {
+			return AdminPrincipal{}, sessionLookupError(err)
+		}
+		if dept.Status != model.StatusEnabled {
+			return AdminPrincipal{}, ErrSessionInvalid
+		}
+	}
 	session, err := s.repository.SessionByID(ctx, claims.SessionID)
 	if err != nil {
 		return AdminPrincipal{}, sessionLookupError(err)
@@ -233,7 +253,7 @@ func (s *AdminAuthService) Authenticate(ctx context.Context, rawToken string) (A
 	if err := s.checkCache(ctx, session); err != nil {
 		return AdminPrincipal{}, err
 	}
-	if err := s.repository.TouchSession(ctx, session.ID, s.now().UTC()); err != nil {
+	if err := s.repository.TouchSession(ctx, session.ID, s.now().UTC(), background...); err != nil {
 		return AdminPrincipal{}, sessionLookupError(err)
 	}
 	return AdminPrincipal{User: user, SessionID: session.ID}, nil
@@ -267,6 +287,15 @@ func (s *AdminAuthService) Refresh(ctx context.Context, rawRefreshToken string) 
 	}
 	if user.Status != model.UserStatusActive || user.AuthVersion != session.AuthVersion {
 		return TokenPair{}, ErrSessionInvalid
+	}
+	if authz.Revision(ctx) != 0 {
+		dept, err := s.repository.DepartmentByID(ctx, user.PrimaryDepartmentID)
+		if err != nil {
+			return TokenPair{}, sessionLookupError(err)
+		}
+		if dept.Status != model.StatusEnabled {
+			return TokenPair{}, ErrSessionInvalid
+		}
 	}
 	refreshToken, newHash, _, err := s.tokens.NewRefreshToken(session.ID)
 	if err != nil {
@@ -303,6 +332,9 @@ func (s *AdminAuthService) Current(ctx context.Context, user model.User) (Bootst
 }
 
 func (s *AdminAuthService) UpdateProfile(ctx context.Context, userID uint64, nickname, gender, phone, email, avatar string) error {
+	if !localRoute(avatar) {
+		return ErrProfileInvalid
+	}
 	gender = strings.TrimSpace(gender)
 	if gender != "" {
 		enabled, err := s.repository.DictionaryValueEnabled(ctx, "sys_user_gender", gender)
@@ -316,15 +348,21 @@ func (s *AdminAuthService) UpdateProfile(ctx context.Context, userID uint64, nic
 	return s.repository.UpdateProfile(ctx, userID, strings.TrimSpace(nickname), gender, strings.TrimSpace(phone), strings.TrimSpace(email), strings.TrimSpace(avatar))
 }
 
+var ErrPasswordPolicy = errors.New("invalid new password")
+var ErrPasswordReused = errors.New("new password must differ from current password")
+
 func (s *AdminAuthService) ChangePassword(ctx context.Context, user model.User, currentPassword, newPassword string) error {
-	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(currentPassword)) != nil {
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(currentPassword)); err != nil {
+		if !errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+			return err
+		}
 		return ErrCurrentPassword
 	}
 	if err := ValidatePassword(newPassword, s.config.PasswordMinLen); err != nil {
-		return err
+		return ErrPasswordPolicy
 	}
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(newPassword)) == nil {
-		return errors.New("new password must differ from current password")
+		return ErrPasswordReused
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
 	if err != nil {
@@ -337,7 +375,7 @@ func ValidatePassword(password string, minimum int) error {
 	if len(password) > 72 {
 		return errors.New("password must not exceed 72 UTF-8 bytes")
 	}
-	if len(password) < minimum {
+	if !utf8.ValidString(password) || utf8.RuneCountInString(password) < minimum {
 		return fmt.Errorf("password must contain at least %d characters", minimum)
 	}
 	var hasLetter, hasDigit bool

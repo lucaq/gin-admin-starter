@@ -56,6 +56,7 @@ help:
 	  '  up              Start API plus WEB=vue|react|both|none (default both)' \
 	  '  worker-up / worker-logs / worker-down   Independent worker (REPLICAS=1)' \
 	 '  up WORKER=1        Start API with job submission and worker enabled' \
+	 '  test-authz         Isolated multi-process authorization suite' \
 	 '  test-worker        Isolated MySQL and Redis fault suite' \
 	 '  ps / logs / down   Status / follow logs / stop without deleting volumes' \
 	  '  check           Go tests/vet + selected UI tests/build (native tools required)' \
@@ -158,3 +159,7 @@ worker-logs:
 
 test-worker:
 	@bash scripts/worker-retest.sh
+
+.PHONY: test-authz
+test-authz:
+	bash scripts/test-authz.sh

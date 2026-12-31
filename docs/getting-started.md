@@ -256,3 +256,7 @@ The root Compose stack and Air/Vite are development tooling, not a production de
 The backend includes [a PM2 update script](../gin-admin-api/scripts/deploy.sh) for teams already using that process. Review its environment and repository pull, migration and process effects before executing it; it is not a universal unattended deployment or rollback procedure.
 
 Return to the [README](../README.md).
+
+## Upgrading to v0.4
+
+Read the [authorization upgrade guide](security-upgrade.md). Drain old API writers and prevent restarts, rehearse migration on a backup and check `/readyz/admin` before switching admin clients. Preserve unsaved forms for manual comparison.

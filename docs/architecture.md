@@ -27,10 +27,10 @@ flowchart LR
     Worker["Worker and scheduler"] -->|Claim jobs and persist outcomes| MySQL
     Worker -->|Stream notifications and election| Redis
     Member --> Redis
-    System -. rebuild policy projection .-> Authz
+    System -. publish revision in MySQL .-> Authz
 ```
 
-The shared HTTP router installs request IDs, recovery, access logging, trusted-proxy settings and CORS. `/healthz` is a liveness probe; `/readyz` checks database, Redis and authorization readiness. The API returns a common response envelope (`code`, `message`, optional `data` and `request_id`); successful no-content operations return HTTP 204.
+The shared HTTP router installs request IDs, recovery, access logging, trusted-proxy settings and CORS. `/healthz` is a liveness probe; `/readyz` checks MySQL and Redis. `/readyz/admin` also checks the current authorization revision. The API returns a common response envelope (`code`, `message`, optional `data` and `request_id`); successful no-content operations return HTTP 204.
 
 | Boundary | Identity | What is included |
 | --- | --- | --- |
@@ -153,6 +153,6 @@ For more detail, see the [existing backend module notes (Chinese)](../gin-admin-
 
 - Compose is intended for local development. The sample configuration binds published host ports to loopback by default; do not expose dev servers or unauthenticated infrastructure publicly.
 - Generate local secrets with `scripts/init-env.sh`; never commit real environment files. Production requires independent JWT secrets and non-default database/Redis credentials. Use HTTPS and a restrictive CORS/proxy configuration.
-- The application is designed around a single Redis instance and a process-local Casbin projection. If deploying multiple API replicas, design and validate policy-change propagation, cache availability and revocation behavior before relying on distributed consistency. No cluster-wide policy synchronization is claimed by this starter.
+- Multiple APIs share a single authoritative MySQL writer. Each protected request checks its authorization revision. The five-second monitor also recovers readiness. See [authorization and rollout](security-upgrade.md) before upgrading or extending the API.
 - Admin tokens are stored in browser local or session storage, depending on the "remember me" choice. This design requires strong XSS protections; an HttpOnly-cookie scheme is not supplied. Production mobile clients should use platform secure storage.
 - Audit records are written for instrumented admin mutations; login records are separate. Extend auditing for your own domain endpoints and monitor audit write failures. The starter does not guarantee compliance or production readiness without application-specific review and tests.

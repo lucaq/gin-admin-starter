@@ -11,6 +11,7 @@ English · [简体中文](README.zh-CN.md)
 ### Administration and access control
 
 - **Management modules:** users, roles, menus, button permissions, departments, positions, dictionaries, online sessions and operation logs.
+- **Multi-instance authorization** synchronizes grants through MySQL and commits critical success audits atomically. Stale staff edits conflict and task polling preserves idle expiry. [v0.4 upgrade guide](docs/security-upgrade.md)
 - **Server-side RBAC:** Casbin verifies action permissions on protected endpoints; the admin UIs use backend permissions to control visible menus and buttons.
 - **Five data scopes:** all, own department, department and descendants, self, and selected departments. Applicable backend operations enforce the authorized data scope.
 - **Account security:** one-time administrator login CAPTCHA, failed-login lockout, mandatory initial/reset password changes, and login and operation auditing.
@@ -124,6 +125,7 @@ Setup generates independent local credentials, starts MySQL and Redis, applies m
 | Vue admin | [http://localhost:5173](http://localhost:5173) |
 | React admin | [http://localhost:5174](http://localhost:5174) |
 | API | [http://localhost:8080](http://localhost:8080) |
+| Admin readiness | [/readyz/admin](http://localhost:8080/readyz/admin) |
 | API readiness | [http://localhost:8080/readyz](http://localhost:8080/readyz) |
 
 The development ports bind to loopback by default. Do not expose the development stack directly to the internet.

@@ -829,6 +829,30 @@
     "VALIDATION_ERROR": {
       "zh": "请求校验失败",
       "en": "Request validation failed"
+    },
+    "USER_REVISION_CONFLICT": {
+      "zh": "用户已被修改，请刷新列表，核对后重新打开编辑。",
+      "en": "This user changed. Refresh the list and reopen the editor to review."
+    },
+    "AUTHORIZATION_CHANGED": {
+      "zh": "权限已变化，请刷新后重新核对。",
+      "en": "Permissions changed. Refresh and review."
+    },
+    "PASSWORD_REUSED": {
+      "zh": "新密码不能与原密码相同",
+      "en": "Use a different password."
+    },
+    "PASSWORD_CHANGE_FAILED": {
+      "zh": "改密失败，请按请求编号核对。",
+      "en": "Check the password change using the request ID."
+    },
+    "COMMIT_UNKNOWN": {
+      "zh": "提交结果待核对，请勿重复操作。",
+      "en": "Verify the result before retrying."
+    },
+    "PAYLOAD_TOO_LARGE": {
+      "zh": "请求数据过大",
+      "en": "Request too large"
     }
   }
 }

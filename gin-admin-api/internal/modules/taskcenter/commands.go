@@ -14,10 +14,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"gin-admin-api/internal/modules/jobs"
-	"gin-admin-api/internal/transport/http/response"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+
+	"gin-admin-api/internal/modules/jobs"
+	"gin-admin-api/internal/modules/system/repository"
+	"gin-admin-api/internal/transport/http/response"
 )
 
 type command struct {
@@ -41,29 +43,29 @@ func parseCommand(c *gin.Context, op string) (command, string, error) {
 	d := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 4096))
 	d.DisallowUnknownFields()
 	if d.Decode(&cmd) != nil || d.Decode(new(any)) != io.EOF {
-		return cmd, op, invalid
+		return cmd, op, errInvalid
 	}
 	cmd.Reason = strings.TrimSpace(cmd.Reason)
 	if cmd.Reason == "" || utf8.RuneCountInString(cmd.Reason) > 200 || strings.IndexFunc(cmd.Reason, unicode.IsControl) >= 0 || secretPattern.MatchString(cmd.Reason) || len(cmd.Revision) != 64 {
-		return cmd, op, invalid
+		return cmd, op, errInvalid
 	}
 	if op == "advance" {
 		if cmd.Mode != "advance" && cmd.Mode != "relaunch" {
-			return cmd, op, invalid
+			return cmd, op, errInvalid
 		}
 		op = cmd.Mode
 	} else if cmd.Mode != "" {
-		return cmd, op, invalid
+		return cmd, op, errInvalid
 	}
 	if (op == "status") != (cmd.Enabled != nil) || (op == "redeliver") != (cmd.Consumer != "") || len(cmd.Consumer) > 64 {
-		return cmd, op, invalid
+		return cmd, op, errInvalid
 	}
 	if op == "limit" {
 		if cmd.Paused == nil || cmd.Inherit == (cmd.Concurrency != nil) || cmd.Concurrency != nil && (*cmd.Concurrency < 1 || *cmd.Concurrency > 10000) {
-			return cmd, op, invalid
+			return cmd, op, errInvalid
 		}
 	} else if cmd.Paused != nil || cmd.Concurrency != nil || cmd.Inherit {
-		return cmd, op, invalid
+		return cmd, op, errInvalid
 	}
 	return cmd, op, nil
 }
@@ -79,7 +81,7 @@ func (s *session) receipt(key string, lock bool) (row, error) {
 }
 func (s *session) lookup(key string) (row, error) {
 	if !keyPattern.MatchString(key) {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	r, err := s.receipt(key, false)
 	if err != nil {
@@ -90,7 +92,7 @@ func (s *session) lookup(key string) (row, error) {
 func (s *session) replay(r row) (row, error) {
 	res := r.str("resource")
 	if !s.allowed(res, r.str("action")) {
-		return nil, denied
+		return nil, errDenied
 	}
 	if _, err := s.detail(res, r.str("target_id"), false); err != nil {
 		return nil, err
@@ -101,7 +103,7 @@ func (s *session) replay(r row) (row, error) {
 func (s *session) command(c *gin.Context, res, id, op string) (row, error) {
 	key := c.GetHeader("Idempotency-Key")
 	if !keyPattern.MatchString(key) {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	cmd, op, err := parseCommand(c, op)
 	if err != nil {
@@ -112,12 +114,15 @@ func (s *session) command(c *gin.Context, res, id, op string) (row, error) {
 	req := response.RequestID(c)
 	var result row
 	err = jobs.Transaction(s.db, func(tx *gorm.DB) error {
+		if err := repository.LockRevision(c.Request.Context(), tx, false); err != nil {
+			return err
+		}
 		s.db = tx
 		if err := s.authorize(); err != nil {
 			return err
 		}
 		if !s.allowed(res, op) {
-			return denied
+			return errDenied
 		}
 		if err := s.time(); err != nil {
 			return err
@@ -131,7 +136,7 @@ func (s *session) command(c *gin.Context, res, id, op string) (row, error) {
 			return err
 		}
 		if !strings.EqualFold(record.str("_fp"), fp) {
-			return conflict
+			return errConflict
 		}
 		if record.str("id") != uid {
 			s.guard = true
@@ -142,7 +147,7 @@ func (s *session) command(c *gin.Context, res, id, op string) (row, error) {
 			return err
 		}
 		if !s.Writes {
-			return denied
+			return errDenied
 		}
 		// A command may have waited behind an earlier intent or a Worker.
 		// Lock the target first, then pin live grants and re-read its current scope.
@@ -154,7 +159,7 @@ func (s *session) command(c *gin.Context, res, id, op string) (row, error) {
 			return err
 		}
 		if !s.allowed(res, op) {
-			return denied
+			return errDenied
 		}
 		target, err := s.detail(res, id, true)
 		if err != nil {
@@ -169,13 +174,13 @@ func (s *session) command(c *gin.Context, res, id, op string) (row, error) {
 				}
 			}
 			if selected == nil {
-				return missing
+				return errMissing
 			}
 			target = selected
 		}
 		actions, _ := target["available_actions"].([]string)
 		if target.str("revision") != cmd.Revision || !slices.Contains(actions, op) {
-			return conflict
+			return errConflict
 		}
 		before, _ := json.Marshal(snapshot(target))
 		linked, err := s.apply(op, id, uid, target, cmd)
@@ -226,7 +231,7 @@ func (s *session) validate(r row, op string) error {
 	w := workOf(r)
 	p := s.Policies[Key{w.Kind, w.Format}]
 	if p.Validate == nil {
-		return denied
+		return errDenied
 	}
 	if err := p.Validate(s.db, s.uid, w, op); err != nil {
 		return err
@@ -258,7 +263,7 @@ func (s *session) apply(op, id, key string, r row, c command) (string, error) {
 		name, scope := r.str("name"), r.str("scope")
 		if op == "status" {
 			if r.yes("enabled") == *c.Enabled {
-				return "", conflict
+				return "", errConflict
 			}
 			if err := s.Plans.SetEnabledTx(tx, name, scope, *c.Enabled); err != nil {
 				return "", err
@@ -289,7 +294,7 @@ func (s *session) apply(op, id, key string, r row, c command) (string, error) {
 			return "", err
 		}
 		if t.Kind != w.Kind || t.Format != w.Format || t.Durable || t.Capability != w.Capability {
-			return "", conflict
+			return "", errConflict
 		}
 		if w.Status == "reconciling" {
 			if err = jobs.CloseExhausted(tx, id, w.Operation); err != nil {
@@ -306,7 +311,7 @@ func (s *session) apply(op, id, key string, r row, c command) (string, error) {
 			return "", err
 		}
 		if t.Kind == w.Kind || t.Durable || w.ExternalID == "" {
-			return "", conflict
+			return "", errConflict
 		}
 		// A single stable follow-up per external object, including sibling commands.
 		req.Domain = "task.verification"
@@ -315,7 +320,7 @@ func (s *session) apply(op, id, key string, r row, c command) (string, error) {
 		stable := hex.EncodeToString(hash(w.ExternalID))
 		return enqueue(tx, stable, req, t)
 	}
-	return "", invalid
+	return "", errInvalid
 }
 func enqueue(tx *gorm.DB, key string, req jobs.Request, t jobs.Task) (string, error) {
 	req.Key = key
@@ -324,7 +329,7 @@ func enqueue(tx *gorm.DB, key string, req jobs.Request, t jobs.Task) (string, er
 		return "", err
 	}
 	if !created {
-		return "", conflict
+		return "", errConflict
 	}
 	if _, err = jobs.Enqueue(tx, accepted.ID, t); err != nil {
 		return "", err

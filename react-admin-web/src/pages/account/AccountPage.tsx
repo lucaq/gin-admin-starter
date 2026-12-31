@@ -1,3 +1,5 @@
+import { avatarSource } from "@/utils/account";
+import { passwordValidator } from "@/utils/account";
 import {
   t,
   useLanguage,
@@ -171,7 +173,7 @@ export default function AccountPage() {
         <Row gutter={[14, 14]}>
           <Col xs={24} lg={8}>
             <Card className="profile-card">
-              <Avatar size={82} src={user?.avatar || undefined}>
+              <Avatar size={82} src={avatarSource(user?.avatar)}>
                 {getInitials(user?.nickname)}
               </Avatar>
               <h2>{user?.nickname}</h2>
@@ -281,18 +283,7 @@ export default function AccountPage() {
               rules={[
                 { required: true },
                 {
-                  min: Number(
-                    import.meta.env.VITE_AUTH_PASSWORD_MIN_LENGTH ?? 10,
-                  ),
-                  message: t("密码长度不足"),
-                },
-                {
-                  validator: (_, value: string | undefined) =>
-                    !value || new TextEncoder().encode(value).length <= 72
-                      ? Promise.resolve()
-                      : Promise.reject(
-                          new Error(t("新密码不能超过 72 个 UTF-8 字节")),
-                        ),
+                  validator: passwordValidator,
                 },
               ]}
             >

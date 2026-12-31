@@ -55,7 +55,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({
       token: session.tokens.access_token,
       user: session.user,
-      permissions: session.permissions,
+      permissions:
+        get().user?.id === session.user.id &&
+        JSON.stringify(get().permissions) ===
+          JSON.stringify(session.permissions)
+          ? get().permissions
+          : session.permissions,
       menus: session.menus,
     }),
 

@@ -249,6 +249,9 @@ func optionalBoolQuery(c *gin.Context, name string) (*bool, bool) {
 }
 
 func writeOrganizationError(c *gin.Context, err error) {
+	if writeMutationError(c, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, service.ErrOrganizationValidation):
 		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())

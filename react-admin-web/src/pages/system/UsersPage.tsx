@@ -1,3 +1,4 @@
+import { avatarSource } from "@/utils/account";
 import { t, useLanguage, seedLabel, getLanguage } from "@/i18n";
 import {
   DeleteOutlined,
@@ -45,7 +46,8 @@ import { useAuthStore } from "@/stores/auth";
 import { useRbacStore } from "@/stores/rbac";
 import type { AdminUserRecord, UserStatus } from "@/types/rbac";
 import { formatDateTime, getInitials } from "@/utils/account";
-import { apiMessage } from "@/utils/request";
+import { passwordValidator } from "@/utils/account";
+import { ApiError, apiMessage } from "@/utils/request";
 
 interface UserFormValues {
   username: string;
@@ -197,6 +199,16 @@ export default function UsersPage() {
       message.success(editing ? t("用户已更新") : t("用户已创建"));
       setDrawerOpen(false);
     } catch (error) {
+      form.resetFields(["password"]);
+      if (error instanceof ApiError) {
+        if ([401, 403, 404].includes(error.status)) {
+          setDrawerOpen(false);
+          setEditing(null);
+          form.resetFields();
+          useRbacStore.getState().clear();
+        }
+        if (error.status === 409) void loadCoreData(true).catch(() => {});
+      }
       message.error(apiMessage(error));
     } finally {
       setSaving(false);
@@ -210,7 +222,7 @@ export default function UsersPage() {
       width: 162,
       render: (_, row) => (
         <div className="entity-cell">
-          <Avatar src={row.avatar || undefined}>
+          <Avatar src={avatarSource(row.avatar)}>
             {getInitials(row.nickname)}
           </Avatar>
           <span>
@@ -281,7 +293,11 @@ export default function UsersPage() {
             checked={value === "ACTIVE"}
             onChange={async (checked) => {
               try {
-                await setUserStatus(row.id, checked ? "ACTIVE" : "DISABLED");
+                await setUserStatus(
+                  row.id,
+                  checked ? "ACTIVE" : "DISABLED",
+                  row.editRevision,
+                );
                 message.success(t("用户状态已更新"));
               } catch (error) {
                 message.error(apiMessage(error));
@@ -356,7 +372,7 @@ export default function UsersPage() {
               okButtonProps={{ danger: true }}
               onConfirm={async () => {
                 try {
-                  await deleteUser(row.id);
+                  await deleteUser(row.id, row.editRevision);
                   message.success(t("用户已删除"));
                 } catch (error) {
                   message.error(apiMessage(error));
@@ -506,10 +522,7 @@ export default function UsersPage() {
                 <Form.Item
                   label={t("初始密码")}
                   name="password"
-                  rules={[
-                    { required: true },
-                    { min: 8, message: t("至少 8 位字符") },
-                  ]}
+                  rules={[{ required: true }, { validator: passwordValidator }]}
                 >
                   <Input.Password />
                 </Form.Item>
@@ -595,6 +608,7 @@ export default function UsersPage() {
             <Col span={12}>
               <Form.Item label={t("状态")} name="status">
                 <Select
+                  disabled={!!editing}
                   options={[
                     ["ACTIVE", t("正常")],
                     ["DISABLED", t("停用")],
@@ -624,10 +638,16 @@ export default function UsersPage() {
           if (!resetTarget) return;
           setSaving(true);
           try {
-            await resetUserPassword(resetTarget.id, password);
+            await resetUserPassword(
+              resetTarget.id,
+              password,
+              resetTarget.editRevision,
+            );
             message.success(t("密码已重置"));
             setResetTarget(null);
           } catch (error) {
+            resetForm.resetFields();
+            setResetTarget(null);
             message.error(apiMessage(error));
           } finally {
             setSaving(false);
@@ -638,10 +658,7 @@ export default function UsersPage() {
           <Form.Item
             label={t("新密码")}
             name="password"
-            rules={[
-              { required: true },
-              { min: 8, message: t("至少 8 位字符") },
-            ]}
+            rules={[{ required: true }, { validator: passwordValidator }]}
           >
             <Input.Password />
           </Form.Item>

@@ -98,16 +98,18 @@ func applyAliasedUserDataScope(query *gorm.DB, alias string, filter *UserDataSco
 }
 
 func (r *Repository) RevokeOnlineSession(ctx context.Context, sessionID string) error {
-	now := time.Now().UTC()
-	result := r.activeSessions(r.db.WithContext(ctx).Model(&model.Session{}).Where("id = ?", sessionID), "", now).
-		Update("revoked_at", now)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return r.protected(ctx, func(tx *gorm.DB) error {
+		now := time.Now().UTC()
+		result := r.activeSessions(tx.Model(&model.Session{}).Where("id = ?", sessionID), "", now).
+			Update("revoked_at", now)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
 }
 
 func (r *Repository) ListFilteredOperationLogs(ctx context.Context, filter OperationLogFilter) ([]model.OperationLog, int64, error) {

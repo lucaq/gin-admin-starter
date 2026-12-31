@@ -1,19 +1,20 @@
 package repository
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
-	"time"
 
 	"gin-admin-api/internal/modules/system/model"
 )
 
-// Model-level regression guard: the security fields must stay on the
-// persistence model and, importantly, PasswordHash has no JSON tag that could
-// accidentally make it part of an API DTO.
-func TestUserLoginSecurityFields(t *testing.T) {
-	now := time.Now().UTC()
-	user := model.User{FailedLoginCount: 4, LockedUntil: &now, LastLoginAt: &now}
-	if user.FailedLoginCount != 4 || user.LockedUntil == nil || user.LastLoginAt == nil {
-		t.Fatal("expected login security fields to be represented by the persistence model")
+func TestPersistenceSecretsNeverMarshal(t *testing.T) {
+	u := model.User{PasswordHash: "private-marker"}
+	s := model.Session{RefreshTokenHash: "private-marker"}
+	for _, x := range []any{u, &u, s, &s, []any{u, s}, map[string]any{"nested": []any{&u, &s}}} {
+		b, err := json.Marshal(x)
+		if err != nil || strings.Contains(string(b), "private-marker") || strings.Contains(string(b), "Hash") {
+			t.Fatal("sensitive model field serialized")
+		}
 	}
 }

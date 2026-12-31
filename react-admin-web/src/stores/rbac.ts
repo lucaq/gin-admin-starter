@@ -33,9 +33,17 @@ interface RbacStore {
     record: AdminUserRecord,
     initialPassword?: string,
   ) => Promise<AdminUserRecord>;
-  setUserStatus: (id: number, status: UserStatus) => Promise<void>;
-  deleteUser: (id: number) => Promise<void>;
-  resetUserPassword: (id: number, newPassword: string) => Promise<void>;
+  setUserStatus: (
+    id: number,
+    status: UserStatus,
+    revision: string | undefined,
+  ) => Promise<void>;
+  deleteUser: (id: number, revision: string | undefined) => Promise<void>;
+  resetUserPassword: (
+    id: number,
+    newPassword: string,
+    revision: string | undefined,
+  ) => Promise<void>;
   saveRole: (record: RoleRecord) => Promise<RoleRecord>;
   deleteRole: (id: number) => Promise<void>;
   updateRolePermissions: (
@@ -152,37 +160,21 @@ export const useRbacStore = create<RbacStore>((set, get) => ({
   },
 
   saveUser: async (record, initialPassword = "") => {
-    const current = get().data.users.find((item) => item.id === record.id);
     const saved = record.id
       ? await adminApi.updateUser(record)
       : await adminApi.createUser(record, initialPassword);
-    if (record.id && current && current.status !== record.status) {
-      await adminApi.setUserStatus(record.id, record.status);
-      saved.status = record.status;
-      saved.enabled = record.status === "ACTIVE";
-    }
     set((state) => ({
       data: { ...state.data, users: upsert(state.data.users, saved) },
     }));
     return saved;
   },
 
-  setUserStatus: async (id, status) => {
-    await adminApi.setUserStatus(id, status);
-    set((state) => ({
-      data: {
-        ...state.data,
-        users: state.data.users.map((user) =>
-          user.id === id
-            ? { ...user, status, enabled: status === "ACTIVE" }
-            : user,
-        ),
-      },
-    }));
+  setUserStatus: async (id, status, revision) => {
+    await adminApi.setUserStatus(id, status, revision);
+    await get().loadCoreData(true);
   },
-
-  deleteUser: async (id) => {
-    await adminApi.deleteUser(id);
+  deleteUser: async (id, revision) => {
+    await adminApi.deleteUser(id, revision);
     set((state) => ({
       data: {
         ...state.data,
@@ -191,7 +183,10 @@ export const useRbacStore = create<RbacStore>((set, get) => ({
     }));
   },
 
-  resetUserPassword: adminApi.resetUserPassword,
+  resetUserPassword: async (id, password, revision) => {
+    await adminApi.resetUserPassword(id, password, revision);
+    await get().loadCoreData(true);
+  },
 
   saveRole: async (record) => {
     const saved = record.id

@@ -30,3 +30,9 @@ Before scaffolding, launching, or editing an admin UI, distinguish maintenance o
 - For behavior changes update applicable backend, frontend(s), OpenAPI, environment examples, documentation and tests. In the upstream starter maintain both frontend implementations; in a derived project follow its confirmed frontend selection. Explain non-applicable components in the handoff.
 - Inspect callers and existing conventions before editing. Run relevant formatting, static checks, tests and builds, and review the modified file list.
 - Keep passwords, tokens, production connection details and real user data out of version control. Preserve authentication, authorization, input validation and fail-closed behavior.
+
+## Authorization and staff edits
+
+- Read [the upgrade guide](docs/security-upgrade.md) before extending staff, role, menu or department writes. Keep the revision guard, session invalidation, projection and critical success audit in one transaction. Do not run an old API alongside a migrated database.
+- Preserve the decimal-string `edit_revision` captured when the editor opens. Never replay a stale mutation or replace the draft version during list refresh. Mark passive task reads with `X-Request-Mode: background`.
+- Run `make test-authz` for authorization changes and `make test-worker` for task changes. Preserve the separate member realm and shared vs admin readiness probes.

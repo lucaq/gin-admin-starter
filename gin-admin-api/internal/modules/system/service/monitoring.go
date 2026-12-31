@@ -114,6 +114,8 @@ func (s *MonitoringService) OnlineSessions(ctx context.Context, actor model.User
 	return items, total, page, pageSize, nil
 }
 
+var ErrCleanupPending = errors.New("session revoked, cache cleanup pending")
+
 func (s *MonitoringService) ForceLogout(ctx context.Context, actor model.User, sessionID string) error {
 	if strings.TrimSpace(sessionID) == "" {
 		return ErrOnlineSessionNotFound
@@ -144,7 +146,7 @@ func (s *MonitoringService) ForceLogout(ctx context.Context, actor model.User, s
 	}
 	if s.sessions != nil {
 		if err := s.sessions.Delete(ctx, sessionID); err != nil {
-			return err
+			return ErrCleanupPending
 		}
 	}
 	return nil

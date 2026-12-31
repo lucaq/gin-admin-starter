@@ -184,6 +184,9 @@ func pathID(c *gin.Context) (uint64, bool) {
 }
 
 func writeManagementError(c *gin.Context, err error) {
+	if writeMutationError(c, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, repository.ErrNotFound):
 		response.Error(c, http.StatusNotFound, "NOT_FOUND", "resource not found")
@@ -197,8 +200,6 @@ func writeManagementError(c *gin.Context, err error) {
 		response.Error(c, http.StatusConflict, "PROTECTED_RECORD", "system record is protected")
 	case errors.Is(err, service.ErrReferencedRecord), errors.Is(err, repository.ErrReferenced):
 		response.Error(c, http.StatusConflict, "RECORD_REFERENCED", "record is still referenced")
-	case errors.As(err, new(*service.ProjectionRebuildError)):
-		response.Error(c, http.StatusServiceUnavailable, "AUTHORIZATION_REBUILD_PENDING", "change was saved but authorization projection must be rebuilt")
 	default:
 		response.Error(c, http.StatusInternalServerError, "MANAGEMENT_FAILED", "management operation failed")
 	}

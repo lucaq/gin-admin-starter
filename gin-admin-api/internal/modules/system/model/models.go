@@ -39,7 +39,8 @@ const (
 type User struct {
 	ID                  uint64     `gorm:"primaryKey"`
 	Username            string     `gorm:"size:64;not null;uniqueIndex"`
-	PasswordHash        string     `gorm:"size:255;not null"`
+	PasswordHash        string     `json:"-" gorm:"size:255;not null"`
+	EditRevision        uint64     `gorm:"not null;default:1"`
 	Nickname            string     `gorm:"size:64;not null"`
 	Gender              string     `gorm:"size:16;not null;default:''"`
 	Phone               string     `gorm:"size:32;not null;default:''"`
@@ -186,7 +187,7 @@ type Session struct {
 	ID               string `gorm:"size:36;primaryKey"`
 	FamilyID         string `gorm:"size:36;not null;index"`
 	UserID           uint64 `gorm:"not null;index"`
-	RefreshTokenHash string `gorm:"size:64;not null;uniqueIndex"`
+	RefreshTokenHash string `json:"-" gorm:"size:64;not null;uniqueIndex"`
 	AuthVersion      uint64 `gorm:"not null"`
 	Device           string `gorm:"size:255;not null;default:''"`
 	IPAddress        string `gorm:"size:64;not null;default:''"`

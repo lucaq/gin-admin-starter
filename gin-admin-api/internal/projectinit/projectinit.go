@@ -146,14 +146,14 @@ func Validate(options Options) error {
 		return fmt.Errorf("必须提供 %s", strings.Join(missing, "、"))
 	}
 	if !modulePattern.MatchString(options.ModuleName) || strings.Contains(options.ModuleName, "//") {
-		return errors.New("Go module 名称格式不合法")
+		return errors.New("项目 Go module 名称格式不合法")
 	}
 	if strings.HasSuffix(options.ModuleName, "/") {
-		return errors.New("Go module 名称格式不合法")
+		return errors.New("项目 Go module 名称格式不合法")
 	}
 	for _, part := range strings.Split(options.ModuleName, "/") {
 		if part == "." || part == ".." {
-			return errors.New("Go module 名称格式不合法")
+			return errors.New("项目 Go module 名称格式不合法")
 		}
 	}
 	if hasControlCharacter(options.DisplayName) || strings.TrimSpace(options.DisplayName) != options.DisplayName || utf16Length(options.DisplayName) > 100 {
@@ -163,7 +163,7 @@ func Validate(options Options) error {
 		return errors.New("数据库名只能使用小写字母、数字和下划线，并以字母开头")
 	}
 	if !redisPrefixPattern.MatchString(options.RedisPrefix) {
-		return errors.New("Redis 前缀只能使用字母、数字、冒号、点、下划线和连字符")
+		return errors.New("项目 Redis 前缀只能使用字母、数字、冒号、点、下划线和连字符")
 	}
 	return nil
 }

@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
 	"gin-admin-api/internal/modules/system/model"
+	"gin-admin-api/internal/modules/system/repository"
 )
 
 type BootstrapAdminInput struct {
@@ -31,7 +33,7 @@ func BootstrapAdmin(ctx context.Context, db *gorm.DB, input BootstrapAdminInput,
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
-	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return repository.Bootstrap(ctx, db, model.OperationLog{RequestID: uuid.NewString(), OperatorName: "system", Method: "CLI", Route: "admin init", Action: "user:bootstrap", ResourceType: "user"}, func(ctx context.Context, tx *gorm.DB) error {
 		var existingSuperAdmins int64
 		if err := tx.Model(&model.User{}).Where("is_super_admin = ? AND deleted_at IS NULL", true).Count(&existingSuperAdmins).Error; err != nil {
 			return err
@@ -62,6 +64,7 @@ func BootstrapAdmin(ctx context.Context, db *gorm.DB, input BootstrapAdminInput,
 		if err := tx.Create(&model.UserRole{UserID: user.ID, RoleID: role.ID}).Error; err != nil {
 			return err
 		}
+		repository.Created(ctx, user.ID)
 		return tx.Create(&model.UserJob{UserID: user.ID, JobID: job.ID}).Error
 	})
 }

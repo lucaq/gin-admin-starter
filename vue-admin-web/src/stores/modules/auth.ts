@@ -26,8 +26,11 @@ export const useAuthStore = defineStore('auth', () => {
 
   function applySession(session: LoginResult) {
     token.value = session.tokens.access_token
+    const unchanged =
+      user.value?.id === session.user.id &&
+      JSON.stringify(permissions.value) === JSON.stringify(session.permissions)
     user.value = session.user
-    permissions.value = session.permissions
+    if (!unchanged) permissions.value = session.permissions
     menus.value = session.menus
   }
 

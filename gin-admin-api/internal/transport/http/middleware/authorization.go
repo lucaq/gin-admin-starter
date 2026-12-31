@@ -36,7 +36,7 @@ func RequireAnyPermission(enforcer *authz.Enforcer, permissions ...string) gin.H
 		for _, permission := range permissions {
 			allowed, err := enforcer.Enforce(c.Request.Context(), subject, permission)
 			if err != nil {
-				response.Error(c, http.StatusInternalServerError, "AUTHORIZATION_ERROR", "authorization check failed")
+				response.Error(c, http.StatusServiceUnavailable, "AUTHORIZATION_UNAVAILABLE", "authorization unavailable")
 				return
 			}
 			if allowed {
@@ -54,10 +54,11 @@ func RequireAnyPermission(enforcer *authz.Enforcer, permissions ...string) gin.H
 // that would otherwise bypass Casbin.
 func RequireAuthorizationReady(enforcer *authz.Enforcer) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if enforcer == nil || !enforcer.Ready() {
+		if enforcer.Sync(c.Request.Context()) != nil || !enforcer.Ready() {
 			response.Error(c, http.StatusServiceUnavailable, "AUTHORIZATION_UNAVAILABLE", "authorization is temporarily unavailable")
 			return
 		}
+		c.Request = c.Request.WithContext(authz.WithRevision(c.Request.Context(), enforcer.Revision()))
 		c.Next()
 	}
 }

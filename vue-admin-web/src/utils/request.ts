@@ -97,50 +97,58 @@ async function refreshTokens(expectedId: string, rejectedAccess: string) {
   }
 }
 
-request.interceptors.response.use(undefined, async (unknownError: unknown) => {
-  const error = unknownError as AxiosError<ApiEnvelope<unknown>>
-  const config = error.config as RetryConfig | undefined
-  const isRefresh = config?.url?.includes('/auth/refresh')
-  const isLogin = config?.url?.includes('/auth/login')
+request.interceptors.response.use(
+  (response) => {
+    const id = (response.config as RetryConfig)._sessionId
+    if (id && id !== sessionId(readSession()?.tokens))
+      throw new ApiError(t('登录状态已变更'), 'SESSION_CHANGED', 409)
+    return response
+  },
+  async (unknownError: unknown) => {
+    const error = unknownError as AxiosError<ApiEnvelope<unknown>>
+    const config = error.config as RetryConfig | undefined
+    const isRefresh = config?.url?.includes('/auth/refresh')
+    const isLogin = config?.url?.includes('/auth/login')
 
-  if (error.response?.status === 403 && error.response.data?.code === 'MUST_CHANGE_PASSWORD') {
-    const current = readSession()
-    if (current?.user && config?._sessionId && config._sessionId === sessionId(current.tokens)) {
-      if (!current.user.mustChangePassword) {
-        updateSavedSession({ ...current, user: { ...current.user, mustChangePassword: true } })
+    if (error.response?.status === 403 && error.response.data?.code === 'MUST_CHANGE_PASSWORD') {
+      const current = readSession()
+      if (current?.user && config?._sessionId && config._sessionId === sessionId(current.tokens)) {
+        if (!current.user.mustChangePassword) {
+          updateSavedSession({ ...current, user: { ...current.user, mustChangePassword: true } })
+        }
+        window.dispatchEvent(new Event('admin-password-change-required'))
       }
-      window.dispatchEvent(new Event('admin-password-change-required'))
+      throw toApiError(unknownError)
+    }
+
+    if (
+      error.response?.status === 401 &&
+      config &&
+      !config._retried &&
+      !isRefresh &&
+      !isLogin &&
+      config._sessionId
+    ) {
+      config._retried = true
+      const id = config._sessionId
+      const rejectedAccess = String(config.headers.Authorization ?? '').replace(/^Bearer /i, '')
+      try {
+        const tokens = await refreshTokens(id, rejectedAccess)
+        config.headers.Authorization = `Bearer ${tokens.access_token}`
+        return request(config)
+      } catch (cause) {
+        const failure = toApiError(cause)
+        // A temporary dependency outage or network error is not a logout.
+        if (failure.status === 401 && sessionId(readSession()?.tokens) === id) {
+          clearSession()
+          window.dispatchEvent(new Event('admin-session-expired'))
+        }
+        throw failure
+      }
     }
     throw toApiError(unknownError)
-  }
-
-  if (
-    error.response?.status === 401 &&
-    config &&
-    !config._retried &&
-    !isRefresh &&
-    !isLogin &&
-    config._sessionId
-  ) {
-    config._retried = true
-    const id = config._sessionId
-    const rejectedAccess = String(config.headers.Authorization ?? '').replace(/^Bearer /i, '')
-    try {
-      const tokens = await refreshTokens(id, rejectedAccess)
-      config.headers.Authorization = `Bearer ${tokens.access_token}`
-      return request(config)
-    } catch (cause) {
-      const failure = toApiError(cause)
-      // A temporary dependency outage or network error is not a logout.
-      if (failure.status === 401 && sessionId(readSession()?.tokens) === id) {
-        clearSession()
-        window.dispatchEvent(new Event('admin-session-expired'))
-      }
-      throw failure
-    }
-  }
-  throw toApiError(unknownError)
-})
+  },
+)
 
 export async function apiRequest<T>(config: AxiosRequestConfig): Promise<T> {
   const response = await request.request<ApiEnvelope<T>>(config)

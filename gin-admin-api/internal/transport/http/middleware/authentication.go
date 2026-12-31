@@ -21,7 +21,7 @@ func AuthenticateAdmin(authService *service.AdminAuthService) gin.HandlerFunc {
 			response.Error(c, http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
 			return
 		}
-		principal, err := authService.Authenticate(c.Request.Context(), strings.TrimSpace(parts[1]))
+		principal, err := authService.Authenticate(c.Request.Context(), strings.TrimSpace(parts[1]), c.GetHeader("X-Request-Mode") == "background")
 		if errors.Is(err, service.ErrSessionUnavailable) {
 			response.Error(c, http.StatusServiceUnavailable, "SESSION_UNAVAILABLE", "session service is unavailable")
 			return

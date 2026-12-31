@@ -1,3 +1,4 @@
+import { avatarSource } from "@/utils/account";
 import { t, useLanguage, menuTitle, summaryRoleLabel } from "@/i18n";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { PaletteSwitch } from "@/components/PaletteSwitch";
@@ -286,7 +287,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 data-testid="account-menu"
                 aria-label={t("个人中心")}
               >
-                <Avatar src={user?.avatar || undefined}>
+                <Avatar src={avatarSource(user?.avatar)}>
                   {getInitials(user?.nickname)}
                 </Avatar>
                 <span>

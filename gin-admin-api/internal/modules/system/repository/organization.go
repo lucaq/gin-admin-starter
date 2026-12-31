@@ -63,19 +63,23 @@ func (r *Repository) DepartmentDescendantIDs(ctx context.Context, departmentID u
 }
 
 func (r *Repository) CreateDepartment(ctx context.Context, department *model.Department) error {
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.authority(ctx, func(tx *gorm.DB) error {
 		if department.ParentID != nil {
 			if err := lockDepartment(tx, *department.ParentID, nil); err != nil {
 				return err
 			}
 		}
-		return tx.Create(department).Error
+		if err := tx.Create(department).Error; err != nil {
+			return err
+		}
+		Created(ctx, department.ID)
+		return nil
 	})
 	return organizationWriteError(err)
 }
 
 func (r *Repository) UpdateDepartment(ctx context.Context, department model.Department) error {
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.authority(ctx, func(tx *gorm.DB) error {
 		var current model.Department
 		if err := lockDepartment(tx, department.ID, &current); err != nil {
 			return err
@@ -108,7 +112,7 @@ func (r *Repository) UpdateDepartment(ctx context.Context, department model.Depa
 }
 
 func (r *Repository) UpdateDepartmentStatus(ctx context.Context, id uint64, status model.CommonStatus) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.authority(ctx, func(tx *gorm.DB) error {
 		var department model.Department
 		if err := lockDepartment(tx, id, &department); err != nil {
 			return err
@@ -123,7 +127,7 @@ func (r *Repository) UpdateDepartmentStatus(ctx context.Context, id uint64, stat
 }
 
 func (r *Repository) DeleteDepartment(ctx context.Context, id uint64) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.authority(ctx, func(tx *gorm.DB) error {
 		var department model.Department
 		if err := lockDepartment(tx, id, &department); err != nil {
 			return err
@@ -185,11 +189,17 @@ func (r *Repository) JobByID(ctx context.Context, id uint64) (model.Job, error) 
 }
 
 func (r *Repository) CreateJob(ctx context.Context, job *model.Job) error {
-	return organizationWriteError(r.db.WithContext(ctx).Create(job).Error)
+	return organizationWriteError(r.protected(ctx, func(tx *gorm.DB) error {
+		if err := tx.Create(job).Error; err != nil {
+			return err
+		}
+		Created(ctx, job.ID)
+		return nil
+	}))
 }
 
 func (r *Repository) UpdateJob(ctx context.Context, job model.Job) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.protected(ctx, func(tx *gorm.DB) error {
 		var current model.Job
 		if err := lockJob(tx, job.ID, &current); err != nil {
 			return err
@@ -209,7 +219,7 @@ func (r *Repository) UpdateJob(ctx context.Context, job model.Job) error {
 }
 
 func (r *Repository) UpdateJobStatus(ctx context.Context, id uint64, status model.CommonStatus) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.protected(ctx, func(tx *gorm.DB) error {
 		if err := lockJob(tx, id, nil); err != nil {
 			return err
 		}
@@ -251,7 +261,7 @@ func ensureJobCanDisable(tx *gorm.DB, id uint64) error {
 }
 
 func (r *Repository) DeleteJob(ctx context.Context, id uint64) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.protected(ctx, func(tx *gorm.DB) error {
 		var job model.Job
 		if err := lockJob(tx, id, &job); err != nil {
 			return err

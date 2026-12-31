@@ -69,5 +69,5 @@ func readPassword() (string, error) {
 	}
 	reader := bufio.NewReader(os.Stdin)
 	value, err := reader.ReadString('\n')
-	return strings.TrimSpace(value), err
+	return strings.TrimSuffix(strings.TrimSuffix(value, "\n"), "\r"), err
 }

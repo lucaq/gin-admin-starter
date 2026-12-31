@@ -75,6 +75,15 @@ jobs:
           sudo apt-get install -y mysql-server-core-8.0 mysql-client-core-8.0 redis-server
           cd ..
           make test-worker
+          make test-authz
+      - name: Staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.0-rc.1 ./...
+      - name: Check tracked files for secrets
+        run: |
+          cd ..
+          snapshot=$(mktemp -d)
+          git archive HEAD | tar -x -C "$snapshot"
+          go run github.com/zricethezav/gitleaks/v8@v8.24.3 dir --redact --no-banner "$snapshot"
       - name: Go vulnerability scan
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
@@ -122,4 +131,6 @@ jobs:
       - name: Verify dependency lock is unchanged
         run: git diff --exit-code -- package.json pnpm-lock.yaml pnpm-workspace.yaml
       - name: Dependency security audit
-        run: corepack pnpm audit --audit-level high
+        run: |
+          corepack pnpm audit --audit-level high
+          corepack pnpm audit --prod --audit-level high

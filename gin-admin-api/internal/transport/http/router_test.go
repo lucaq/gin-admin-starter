@@ -2,6 +2,7 @@ package httptransport
 
 import (
 	"bytes"
+	"crypto/rand"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -71,7 +72,12 @@ func TestReadinessIncludesAuthorizationProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/readyz", nil)
+	public := httptest.NewRecorder()
+	router.ServeHTTP(public, httptest.NewRequest("GET", "/readyz", nil))
+	if public.Code != 200 {
+		t.Fatal("admin failure affected public readiness")
+	}
+	request := httptest.NewRequest(http.MethodGet, "/readyz/admin", nil)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusServiceUnavailable {
@@ -80,7 +86,7 @@ func TestReadinessIncludesAuthorizationProjection(t *testing.T) {
 	if err := enforcer.MarkReady(); err != nil {
 		t.Fatal(err)
 	}
-	request = httptest.NewRequest(http.MethodGet, "/readyz", nil)
+	request = httptest.NewRequest(http.MethodGet, "/readyz/admin", nil)
 	response = httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
@@ -106,7 +112,7 @@ func TestLoginFailsClosedWhileAuthorizationProjectionIsUnready(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/auth/login", strings.NewReader(`{"username":"operator","password":"StrongPass123"}`))
+	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/auth/login", strings.NewReader(`{"username":"operator","password":"`+rand.Text()+`"}`))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)

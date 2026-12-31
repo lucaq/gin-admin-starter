@@ -25,6 +25,47 @@ describe('Task center', () => {
     })
     request.mockReset()
   })
+  it('marks timers and reconnects as passive and removes listeners', async () => {
+    vi.useFakeTimers()
+    const win = Object.assign(new EventTarget(), { setInterval })
+    const doc = Object.assign(new EventTarget(), { hidden: false })
+    const net = { onLine: true }
+    vi.stubGlobal('window', win)
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('navigator', net)
+    request.mockResolvedValue({})
+    const model = new TaskModel('jobs', () => true)
+    const stop = model.start()
+    try {
+      await vi.advanceTimersByTimeAsync(10000)
+      expect(request.mock.calls.map(([x]) => x.headers?.['X-Request-Mode'])).toEqual([
+        undefined,
+        'background',
+      ])
+      doc.hidden = true
+      await vi.advanceTimersByTimeAsync(10000)
+      net.onLine = false
+      doc.hidden = false
+      doc.dispatchEvent(new Event('visibilitychange'))
+      expect(request).toHaveBeenCalledTimes(2)
+      net.onLine = true
+      win.dispatchEvent(new Event('online'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(request.mock.calls[2][0].headers['X-Request-Mode']).toBe('background')
+      model.update({ auto: false })
+      await vi.advanceTimersByTimeAsync(10000)
+      expect(request).toHaveBeenCalledTimes(3)
+      model.update({ auto: true })
+      stop()
+      win.dispatchEvent(new Event('online'))
+      await vi.advanceTimersByTimeAsync(10000)
+      expect(request).toHaveBeenCalledTimes(3)
+    } finally {
+      stop()
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
   it('discards an older response and gates linked views', async () => {
     const m = new TaskModel('jobs', (k) => k === 'detail')
     let finish: (data: unknown) => void = () => {}

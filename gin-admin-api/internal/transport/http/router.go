@@ -41,8 +41,8 @@ func NewRouter(cfg config.Config, log *slog.Logger, readiness Readiness, depende
 	router.Use(cors.New(cors.Config{
 		AllowOrigins:     cfg.App.AllowedOrigins,
 		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
-		AllowHeaders:     []string{"Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key"},
-		ExposeHeaders:    []string{"X-Request-ID"},
+		AllowHeaders:     []string{"Authorization", "Content-Type", "X-Request-ID", "X-Request-Mode", "Idempotency-Key"},
+		ExposeHeaders:    []string{"X-Request-ID", "X-Session-Cleanup"},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}))
@@ -66,9 +66,16 @@ func registerProbes(router *gin.Engine, readiness Readiness, dependencies Depend
 		response.OK(c, gin.H{"status": "ok"})
 	})
 	router.GET("/readyz", func(c *gin.Context) {
-		authorizationReady := true
+		if readiness == nil || !readiness.Ready() {
+			response.Error(c, 503, "NOT_READY", "service dependencies are not ready")
+			return
+		}
+		response.OK(c, gin.H{"status": "ready"})
+	})
+	router.GET("/readyz/admin", func(c *gin.Context) {
+		authorizationReady := false
 		if dependencies.Admin.Authorizer != nil {
-			authorizationReady = dependencies.Admin.Authorizer.Ready()
+			authorizationReady = dependencies.Admin.Authorizer.Sync(c.Request.Context()) == nil && dependencies.Admin.Authorizer.Ready()
 		}
 		if readiness == nil || !readiness.Ready() || !authorizationReady {
 			response.Error(c, http.StatusServiceUnavailable, "NOT_READY", "service dependencies are not ready")

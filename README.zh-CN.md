@@ -11,6 +11,7 @@ Gin Admin Starter 是一套基于 Go/Gin 的可复用项目基础，提供完整
 ### 后台管理与权限控制
 
 - **管理模块：** 用户、角色、菜单、按钮权限、部门、岗位、字典、在线会话及操作日志。
+- **多实例授权同步与编辑保护**。MySQL 同事务发布权限变更和关键成功审计。旧员工表单返回冲突，任务中心自动刷新不延长会话。[v0.4 升级与部署](docs/security-upgrade.md)
 - **服务端 RBAC：** 基于 Casbin 校验接口操作权限，管理端根据后端权限控制菜单及按钮的显示。
 - **五种数据权限范围：** 全部、本部门、本部门及下级、仅本人、自定义部门。适用的后端操作同时校验数据范围。
 - **账号安全：** 管理员一次性登录验证码、失败登录锁定、首次及重置密码强制修改、登录和操作审计。
@@ -124,6 +125,7 @@ make setup WEB=vue
 | Vue 管理端 | [http://localhost:5173](http://localhost:5173) |
 | React 管理端 | [http://localhost:5174](http://localhost:5174) |
 | API | [http://localhost:8080](http://localhost:8080) |
+| 后台授权就绪 | [/readyz/admin](http://localhost:8080/readyz/admin) |
 | API 就绪检查 | [http://localhost:8080/readyz](http://localhost:8080/readyz) |
 
 开发服务默认只绑定本机地址，不要将开发环境直接暴露到公网。

@@ -51,19 +51,23 @@ func (r *Repository) PermissionIdentityExists(ctx context.Context, permissionCod
 }
 
 func (r *Repository) CreatePermissionNode(ctx context.Context, node *model.PermissionNode) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.authority(ctx, func(tx *gorm.DB) error {
 		if node.ParentID != nil {
 			var parent model.PermissionNode
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&parent, *node.ParentID).Error; err != nil {
 				return normalizeNotFound(err)
 			}
 		}
-		return tx.Create(node).Error
+		if err := tx.Create(node).Error; err != nil {
+			return err
+		}
+		Created(ctx, node.ID)
+		return nil
 	})
 }
 
 func (r *Repository) UpdatePermissionNode(ctx context.Context, node model.PermissionNode) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.authority(ctx, func(tx *gorm.DB) error {
 		var current model.PermissionNode
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, node.ID).Error; err != nil {
 			return normalizeNotFound(err)
@@ -82,7 +86,7 @@ func (r *Repository) UpdatePermissionNode(ctx context.Context, node model.Permis
 }
 
 func (r *Repository) SetPermissionNodeStatus(ctx context.Context, id uint64, status model.CommonStatus, descendantIDs []uint64) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.authority(ctx, func(tx *gorm.DB) error {
 		var current model.PermissionNode
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, id).Error; err != nil {
 			return normalizeNotFound(err)
@@ -120,7 +124,7 @@ func invalidatePermissionSessions(tx *gorm.DB, permissionIDs []uint64) error {
 }
 
 func (r *Repository) DeletePermissionNode(ctx context.Context, id uint64) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.authority(ctx, func(tx *gorm.DB) error {
 		var current model.PermissionNode
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, id).Error; err != nil {
 			return normalizeNotFound(err)

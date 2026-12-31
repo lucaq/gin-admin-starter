@@ -167,7 +167,7 @@ func (r *Repository) EnabledDepartmentsExist(ctx context.Context, ids []uint64) 
 
 func (r *Repository) CreateRole(ctx context.Context, write RoleWrite) (RoleAggregate, error) {
 	var created model.Role
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.authority(ctx, func(tx *gorm.DB) error {
 		created = model.Role{
 			Name: write.Name, Code: write.Code, Level: write.Level, DataScope: write.DataScope,
 			Status: write.Status, Description: write.Description,
@@ -175,6 +175,8 @@ func (r *Repository) CreateRole(ctx context.Context, write RoleWrite) (RoleAggre
 		if err := tx.Create(&created).Error; err != nil {
 			return err
 		}
+		Created(ctx, created.ID)
+
 		return replaceRoleDepartments(tx, created.ID, write.DepartmentIDs)
 	})
 	if err != nil {
@@ -184,7 +186,7 @@ func (r *Repository) CreateRole(ctx context.Context, write RoleWrite) (RoleAggre
 }
 
 func (r *Repository) UpdateRole(ctx context.Context, id uint64, write RoleWrite) (RoleAggregate, error) {
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.authority(ctx, func(tx *gorm.DB) error {
 		var role model.Role
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&role, id).Error; err != nil {
 			return normalizeNotFound(err)
@@ -207,7 +209,7 @@ func (r *Repository) UpdateRole(ctx context.Context, id uint64, write RoleWrite)
 }
 
 func (r *Repository) SetRoleStatus(ctx context.Context, id uint64, status model.CommonStatus) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.authority(ctx, func(tx *gorm.DB) error {
 		var role model.Role
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&role, id).Error; err != nil {
 			return normalizeNotFound(err)
@@ -223,7 +225,7 @@ func (r *Repository) SetRoleStatus(ctx context.Context, id uint64, status model.
 }
 
 func (r *Repository) ReplaceRolePermissions(ctx context.Context, roleID uint64, permissionIDs []uint64) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.authority(ctx, func(tx *gorm.DB) error {
 		var role model.Role
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&role, roleID).Error; err != nil {
 			return normalizeNotFound(err)
@@ -259,7 +261,7 @@ func invalidateRoleSessions(tx *gorm.DB, roleID uint64) error {
 }
 
 func (r *Repository) DeleteRole(ctx context.Context, id uint64) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.authority(ctx, func(tx *gorm.DB) error {
 		var role model.Role
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&role, id).Error; err != nil {
 			return normalizeNotFound(err)

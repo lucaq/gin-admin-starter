@@ -17,7 +17,7 @@ func (s *session) overview(v url.Values) (row, error) {
 	}
 	interval, ok := map[string][2]time.Duration{"1h": {time.Hour, time.Minute}, "24h": {24 * time.Hour, time.Hour}, "7d": {7 * 24 * time.Hour, 6 * time.Hour}, "30d": {30 * 24 * time.Hour, 24 * time.Hour}}[window]
 	if !ok {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	start, step := s.now-interval[0].Microseconds(), interval[1].Microseconds()
 	out := row{"as_of": instant(s.now), "from": instant(start), "window": window}

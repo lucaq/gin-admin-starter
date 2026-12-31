@@ -129,6 +129,18 @@ export function enumLabel(kind: EnumKind, raw: string) {
 }
 export function apiErrorLabel(code: string | undefined, raw: string) {
   const map = seedCatalog.errors as Pairs;
+  if (
+    code &&
+    [
+      "USER_REVISION_CONFLICT",
+      "AUTHORIZATION_CHANGED",
+      "COMMIT_UNKNOWN",
+      "PASSWORD_REUSED",
+      "PASSWORD_CHANGE_FAILED",
+      "PAYLOAD_TOO_LARGE",
+    ].includes(code)
+  )
+    return map[code][language === "zh-CN" ? "zh" : "en"];
   if (language !== "zh-CN" || !code || !Object.hasOwn(map, code)) return raw;
   const pair = map[code];
   return /VALIDATION|INVALID_ARGUMENT|PASSWORD_INVALID/.test(code) &&

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ApiError } from '@/utils/request'
 import { t, formatDate, departmentName, roleName, jobName, roleList, uiText } from '@/i18n'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import type { FormInstance, FormRules } from 'element-plus'
@@ -156,6 +157,15 @@ async function save() {
     dialogVisible.value = false
     ElMessage.success(editing.value ? t('用户信息保存成功') : t('用户创建成功，首次登录需修改密码'))
   } catch (error) {
+    initialPassword.value = ''
+    if (error instanceof ApiError) {
+      if ([401, 403, 404].includes(error.status)) {
+        dialogVisible.value = false
+        Object.assign(form, emptyUser())
+        rbacStore.clear()
+      }
+      if (error.status === 409) void rbacStore.loadCoreData(true).catch(() => {})
+    }
     ElMessage.error(error instanceof Error ? error.message : t('用户保存失败'))
   }
 }
@@ -173,7 +183,7 @@ async function changeStatus(row: unknown) {
       t('状态确认'),
       { confirmButtonText: t('确认'), cancelButtonText: t('取消'), type: 'warning' },
     )
-    await rbacStore.setUserStatus(target.id, target.status)
+    await rbacStore.setUserStatus(target.id, target.status, target.editRevision)
     ElMessage.success(t('状态更新成功'))
   } catch (error) {
     await rbacStore.loadCoreData(true)
@@ -190,7 +200,7 @@ async function remove(row: unknown) {
       cancelButtonText: t('取消'),
       type: 'warning',
     })
-    await rbacStore.deleteUser(target.id)
+    await rbacStore.deleteUser(target.id, target.editRevision)
     ElMessage.success(t('删除成功'))
   } catch (error) {
     if (error instanceof Error) ElMessage.error(error.message)
@@ -216,7 +226,7 @@ async function resetPassword(row: unknown) {
         type: 'warning',
       },
     )
-    await rbacStore.resetUserPassword(target.id, value)
+    await rbacStore.resetUserPassword(target.id, value, target.editRevision)
     ElMessage.success(t('密码已重置，该用户的旧会话已失效'))
   } catch (error) {
     if (error instanceof Error) ElMessage.error(error.message)

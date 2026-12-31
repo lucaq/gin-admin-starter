@@ -791,3 +791,30 @@ INSERT INTO admin_role_permissions (role_id,permission_node_id)
 SELECT r.id,p.id FROM admin_roles r CROSS JOIN admin_permission_nodes p
 WHERE r.code='super_admin' AND (p.route_name IN ('Tasks','TasksOverview','TasksAsync','TasksSchedules','TasksExecutions','TasksEvents','TasksWorkers','TasksSettings') OR p.permission_code IN ('task:overview','task:list','task:detail','task:retry','task:cancel','task:reconcile','task:action:list','task:schedule:list','task:schedule:status','task:schedule:trigger','task:execution:list','task:event:list','task:event:redeliver','task:worker:list','task:limit:list','task:limit:edit'));
 */
+
+-- 迁移 00011
+-- 来源 00011_authorization_revision.sql
+/*
+-- DDL precedes the last publication. No positive revision until all rules exist.
+ALTER TABLE admin_users ADD COLUMN edit_revision BIGINT UNSIGNED NOT NULL DEFAULT 1;
+CREATE TABLE admin_authz_revision (
+  id TINYINT UNSIGNED PRIMARY KEY,
+  revision BIGINT UNSIGNED NOT NULL,
+  CONSTRAINT chk_authz_singleton CHECK (id = 1 AND revision > 0)
+) ENGINE=InnoDB;
+
+DELETE FROM casbin_rule;
+INSERT INTO casbin_rule (ptype, v0, v1)
+SELECT 'p', CONCAT('role:', r.code), p.permission_code
+FROM admin_role_permissions rp
+JOIN admin_roles r ON r.id = rp.role_id AND r.status = 'ENABLED'
+JOIN admin_permission_nodes p ON p.id = rp.permission_node_id
+WHERE p.status = 'ENABLED' AND p.type = 'ACTION' AND p.permission_code IS NOT NULL;
+INSERT INTO casbin_rule (ptype, v0, v1)
+SELECT 'g', CONCAT('user:', u.id), CONCAT('role:', r.code)
+FROM admin_user_roles ur
+JOIN admin_users u ON u.id = ur.user_id AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
+JOIN admin_departments d ON d.id = u.primary_department_id AND d.status = 'ENABLED'
+JOIN admin_roles r ON r.id = ur.role_id AND r.status = 'ENABLED';
+INSERT INTO admin_authz_revision (id, revision) VALUES (1, 1);
+*/

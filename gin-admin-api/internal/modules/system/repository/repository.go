@@ -48,70 +48,43 @@ type AuthorizationSnapshot struct {
 	UserRoles       [][]string
 }
 
+func (r *Repository) AuthorizationRevision(ctx context.Context) (uint64, error) {
+	var revision uint64
+	err := r.db.WithContext(ctx).Raw("SELECT revision FROM admin_authz_revision WHERE id=1").Scan(&revision).Error
+	if err == nil && revision == 0 {
+		err = ErrNotFound
+	}
+	return revision, err
+}
+
 func (r *Repository) AuthorizationSnapshot(ctx context.Context) (AuthorizationSnapshot, error) {
-	var rolePermissionRows []struct {
-		RoleCode       string
-		PermissionCode string
+	var rows []struct{ Ptype, V0, V1 string }
+	if err := r.db.WithContext(ctx).Table("casbin_rule").Select("ptype,v0,v1").Find(&rows).Error; err != nil {
+		return AuthorizationSnapshot{}, err
 	}
-	err := r.db.WithContext(ctx).
-		Table("admin_role_permissions rp").
-		Select("r.code AS role_code, p.permission_code AS permission_code").
-		Joins("JOIN admin_roles r ON r.id = rp.role_id AND r.status = ?", model.StatusEnabled).
-		Joins("JOIN admin_permission_nodes p ON p.id = rp.permission_node_id AND p.status = ? AND p.type = ?", model.StatusEnabled, model.PermissionAction).
-		Where("p.permission_code IS NOT NULL").
-		Order("r.code, p.permission_code").
-		Scan(&rolePermissionRows).Error
-	if err != nil {
-		return AuthorizationSnapshot{}, fmt.Errorf("load role permissions: %w", err)
-	}
-
-	var userRoleRows []struct {
-		UserID   uint64
-		RoleCode string
-	}
-	err = r.db.WithContext(ctx).
-		Table("admin_user_roles ur").
-		Select("ur.user_id AS user_id, r.code AS role_code").
-		Joins("JOIN admin_users u ON u.id = ur.user_id AND u.status = ? AND u.deleted_at IS NULL", model.UserStatusActive).
-		Joins("JOIN admin_departments d ON d.id = u.primary_department_id AND d.status = ?", model.StatusEnabled).
-		Joins("JOIN admin_roles r ON r.id = ur.role_id AND r.status = ?", model.StatusEnabled).
-		Order("ur.user_id, r.code").
-		Scan(&userRoleRows).Error
-	if err != nil {
-		return AuthorizationSnapshot{}, fmt.Errorf("load user roles: %w", err)
-	}
-
-	snapshot := AuthorizationSnapshot{
-		RolePermissions: make([][]string, 0, len(rolePermissionRows)),
-		UserRoles:       make([][]string, 0, len(userRoleRows)),
-	}
-	for _, row := range rolePermissionRows {
-		snapshot.RolePermissions = append(snapshot.RolePermissions, []string{"role:" + row.RoleCode, row.PermissionCode})
-	}
-	for _, row := range userRoleRows {
-		snapshot.UserRoles = append(snapshot.UserRoles, []string{fmt.Sprintf("user:%d", row.UserID), "role:" + row.RoleCode})
+	var snapshot AuthorizationSnapshot
+	for _, row := range rows {
+		rule := []string{row.V0, row.V1}
+		switch row.Ptype {
+		case "p":
+			snapshot.RolePermissions = append(snapshot.RolePermissions, rule)
+		case "g":
+			snapshot.UserRoles = append(snapshot.UserRoles, rule)
+		default:
+			return AuthorizationSnapshot{}, fmt.Errorf("unknown policy type")
+		}
 	}
 	return snapshot, nil
 }
 
-func (r *Repository) RebuildAuthorizationProjection(ctx context.Context) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// Serialize competing API boots even when casbin_rule is empty.
-		// An empty DELETE takes compatible gap locks, then both inserts deadlock.
-		if tx.Dialector.Name() == "mysql" {
-			var anchor uint64
-			r := tx.Raw("SELECT id FROM admin_roles WHERE code='super_admin' FOR UPDATE").Scan(&anchor)
-			if r.Error != nil {
-				return r.Error
-			}
-			if r.RowsAffected != 1 {
-				return gorm.ErrRecordNotFound
-			}
-		}
-		if err := tx.Exec("DELETE FROM casbin_rule").Error; err != nil {
-			return err
-		}
-		if err := tx.Exec(`
+func publish(tx *gorm.DB) error {
+	if err := tx.Exec("UPDATE admin_authz_revision SET revision=revision+1 WHERE id=1").Error; err != nil {
+		return err
+	}
+	if err := tx.Exec("DELETE FROM casbin_rule").Error; err != nil {
+		return err
+	}
+	if err := tx.Exec(`
 			INSERT INTO casbin_rule (ptype, v0, v1)
 			SELECT 'p', CONCAT('role:', r.code), p.permission_code
 			FROM admin_role_permissions rp
@@ -119,9 +92,9 @@ func (r *Repository) RebuildAuthorizationProjection(ctx context.Context) error {
 			JOIN admin_permission_nodes p ON p.id = rp.permission_node_id
 			WHERE p.status = 'ENABLED' AND p.type = 'ACTION' AND p.permission_code IS NOT NULL
 		`).Error; err != nil {
-			return err
-		}
-		return tx.Exec(`
+		return err
+	}
+	return tx.Exec(`
 			INSERT INTO casbin_rule (ptype, v0, v1)
 			SELECT 'g', CONCAT('user:', u.id), CONCAT('role:', r.code)
 			FROM admin_user_roles ur
@@ -129,7 +102,6 @@ func (r *Repository) RebuildAuthorizationProjection(ctx context.Context) error {
 			JOIN admin_departments d ON d.id = u.primary_department_id AND d.status = 'ENABLED'
 			JOIN admin_roles r ON r.id = ur.role_id AND r.status = 'ENABLED'
 		`).Error
-	})
 }
 
 func (r *Repository) UserByUsername(ctx context.Context, username string) (model.User, error) {
@@ -253,19 +225,6 @@ func (r *Repository) SessionByID(ctx context.Context, id string) (model.Session,
 	return session, nil
 }
 
-func (r *Repository) SessionByRefreshHash(ctx context.Context, tokenHash string) (model.Session, error) {
-	var session model.Session
-	if err := r.db.WithContext(ctx).Where("refresh_token_hash = ?", tokenHash).First(&session).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return model.Session{}, ErrNotFound
-		}
-		return model.Session{}, err
-	}
-	return session, nil
-}
-
-// RotateSession never renews the absolute deadline or records user activity.
-// The next authenticated business request, not a refresh call, touches last_seen_at.
 func (r *Repository) RotateSession(ctx context.Context, sessionID, oldHash, newHash string, now time.Time) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var session model.Session
@@ -282,7 +241,7 @@ func (r *Repository) RotateSession(ctx context.Context, sessionID, oldHash, newH
 	})
 }
 
-func (r *Repository) TouchSession(ctx context.Context, sessionID string, now time.Time) error {
+func (r *Repository) TouchSession(ctx context.Context, sessionID string, now time.Time, background ...bool) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var session model.Session
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", sessionID).First(&session).Error; err != nil {
@@ -294,7 +253,7 @@ func (r *Repository) TouchSession(ctx context.Context, sessionID string, now tim
 		if !r.SessionActive(session, now) {
 			return ErrNotFound
 		}
-		if !now.After(session.LastSeenAt) {
+		if (len(background) > 0 && background[0]) || !now.After(session.LastSeenAt) {
 			return nil
 		}
 		return tx.Model(&model.Session{}).Where("id = ?", sessionID).Update("last_seen_at", now).Error
@@ -305,12 +264,6 @@ func (r *Repository) RevokeSession(ctx context.Context, sessionID string) error 
 	return r.db.WithContext(ctx).Model(&model.Session{}).
 		Where("id = ? AND revoked_at IS NULL", sessionID).
 		Update("revoked_at", time.Now().UTC()).Error
-}
-
-func (r *Repository) RevokeUserSessions(ctx context.Context, userID uint64) error {
-	return r.db.WithContext(ctx).Model(&model.Session{}).
-		Where("user_id = ? AND revoked_at IS NULL", userID).
-		Update("revoked_at", gorm.Expr("UTC_TIMESTAMP(6)")).Error
 }
 
 func (r *Repository) ListUserSessions(ctx context.Context, userID uint64) ([]model.Session, error) {
@@ -338,14 +291,16 @@ func (r *Repository) ListLoginLogs(ctx context.Context, userID uint64, offset, l
 }
 
 func (r *Repository) UpdateProfile(ctx context.Context, userID uint64, nickname, gender, phone, email, avatar string) error {
-	return r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", userID).Updates(map[string]any{
-		"nickname": nickname, "gender": gender, "phone": phone, "email": email, "avatar": avatar,
-	}).Error
+	return r.protected(ctx, func(tx *gorm.DB) error {
+		return tx.Model(&model.User{}).Where("id = ?", userID).Updates(map[string]any{"edit_revision": gorm.Expr("edit_revision + 1"),
+			"nickname": nickname, "gender": gender, "phone": phone, "email": email, "avatar": avatar,
+		}).Error
+	})
 }
 
 func (r *Repository) UpdatePassword(ctx context.Context, userID uint64, passwordHash string) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&model.User{}).Where("id = ?", userID).Updates(map[string]any{
+	return r.protected(ctx, func(tx *gorm.DB) error {
+		if err := tx.Model(&model.User{}).Where("id = ?", userID).Updates(map[string]any{"edit_revision": gorm.Expr("edit_revision + 1"),
 			"password_hash": passwordHash, "password_changed_at": gorm.Expr("UTC_TIMESTAMP(6)"),
 			"must_change_password": false, "auth_version": gorm.Expr("auth_version + 1"),
 		}).Error; err != nil {

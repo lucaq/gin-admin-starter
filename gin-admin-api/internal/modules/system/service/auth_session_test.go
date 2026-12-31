@@ -75,6 +75,26 @@ func TestAdminSessionPolicyAndCache(t *testing.T) {
 		}
 	}
 	now := time.Now().UTC()
+	access, refresh := create("boundary", now, now)
+	at := now.Add(20 * time.Minute)
+	svc.now = func() time.Time { return at }
+	_, e = svc.Authenticate(ctx, access)
+	expect(e, nil)
+	at = now.Add(50*time.Minute - time.Nanosecond)
+	_, e = svc.Authenticate(ctx, access, true)
+	expect(e, nil)
+	at = now.Add(50 * time.Minute)
+	_, e = svc.Authenticate(ctx, access, true)
+	expect(e, ErrSessionInvalid)
+	_, e = svc.Refresh(ctx, refresh)
+	expect(e, ErrSessionInvalid)
+	access, refresh = create("absolute", now.Add(24*time.Hour-time.Minute), now)
+	at = now.Add(24 * time.Hour)
+	_, e = svc.Authenticate(ctx, access, true)
+	expect(e, ErrSessionInvalid)
+	_, e = svc.Refresh(ctx, refresh)
+	expect(e, ErrSessionInvalid)
+	svc.now = time.Now
 	a, r := create("a", now.Add(-time.Minute), now.Add(-time.Hour))
 	b, br := create("b", now, now)
 	_, e = svc.Authenticate(ctx, a)

@@ -130,7 +130,7 @@ func (s *session) list(res string, v url.Values) (row, error) {
 	for key, col := range filters[res] {
 		if val := v.Get(key); val != "" {
 			if key == "reference" && !s.super {
-				return nil, denied
+				return nil, errDenied
 			}
 			q.add(col+"=?", val)
 		}
@@ -181,7 +181,7 @@ func (s *session) list(res string, v url.Values) (row, error) {
 				q.add("NOT ("+expr+")", args...)
 			case "":
 			default:
-				return nil, invalid
+				return nil, errInvalid
 			}
 			switch delivery {
 			case "reliable":
@@ -192,7 +192,7 @@ func (s *session) list(res string, v url.Values) (row, error) {
 				q.add("t.job_kind IS NULL AND NOT ("+expr+")", args...)
 			case "":
 			default:
-				return nil, invalid
+				return nil, errInvalid
 			}
 		}
 	}
@@ -242,7 +242,7 @@ func (s *session) list(res string, v url.Values) (row, error) {
 			test += " AND r.event_id IS NULL AND d.ready_at IS NOT NULL"
 		case "":
 		default:
-			return nil, invalid
+			return nil, errInvalid
 		}
 		q.add("EXISTS (SELECT 1 FROM event_deliveries d LEFT JOIN event_receipts r USING(event_id,consumer) WHERE "+test+")", args...)
 	}
@@ -259,7 +259,7 @@ func (s *session) list(res string, v url.Values) (row, error) {
 			if str := v.Get(k); str != "" {
 				at, err := time.Parse(time.RFC3339Nano, str)
 				if err != nil {
-					return nil, invalid
+					return nil, errInvalid
 				}
 				if k == "from" {
 					lo = at.UnixMicro()
@@ -271,7 +271,7 @@ func (s *session) list(res string, v url.Values) (row, error) {
 			}
 		}
 		if lo != 0 && (lo >= hi || hi-lo > 31*86400_000000) {
-			return nil, invalid
+			return nil, errInvalid
 		}
 	}
 	page, err := s.paginate(q, v)

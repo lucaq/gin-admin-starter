@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -62,8 +63,9 @@ func TestCaptchaEndpointAndInvalidLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	correct := captchaAnswer(t, secret, envelope.Data.CaptchaID, cache.values[envelope.Data.CaptchaID])
+	password := rand.Text()
 	wrong := (correct + 1) % 82
-	payload := fmt.Sprintf(`{"username":"operator","password":"StrongPass123","captcha_id":%q,"captcha_answer":%q}`, envelope.Data.CaptchaID, strconv.Itoa(wrong))
+	payload := fmt.Sprintf(`{"username":"operator","password":%q,"captcha_id":%q,"captcha_answer":%q}`, password, envelope.Data.CaptchaID, strconv.Itoa(wrong))
 	response = httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(payload))
 	request.Header.Set("Content-Type", "application/json")
@@ -72,7 +74,7 @@ func TestCaptchaEndpointAndInvalidLogin(t *testing.T) {
 		t.Fatalf("wrong captcha status = %d, body = %s", response.Code, response.Body.String())
 	}
 
-	payload = fmt.Sprintf(`{"username":"operator","password":"StrongPass123","captcha_id":%q,"captcha_answer":%q}`, envelope.Data.CaptchaID, strconv.Itoa(correct))
+	payload = fmt.Sprintf(`{"username":"operator","password":%q,"captcha_id":%q,"captcha_answer":%q}`, password, envelope.Data.CaptchaID, strconv.Itoa(correct))
 	response = httptest.NewRecorder()
 	request = httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(payload))
 	request.Header.Set("Content-Type", "application/json")

@@ -193,7 +193,7 @@ func (c Config) Validate() error {
 	if c.App.Environment == "production" && publicCredential(c.Admin.JWT.Secret) {
 		errs = append(errs, errors.New("public development admin JWT secret is forbidden in production"))
 	}
-	if c.Admin.Auth.MaxLoginAttempts < 1 || c.Admin.Auth.LockoutDuration <= 0 || c.Admin.Auth.PasswordMinLen < 10 {
+	if c.Admin.Auth.MaxLoginAttempts < 1 || c.Admin.Auth.LockoutDuration <= 0 || c.Admin.Auth.PasswordMinLen < 10 || c.Admin.Auth.PasswordMinLen > 72 {
 		errs = append(errs, errors.New("admin authentication policy settings are invalid"))
 	}
 	if c.Admin.Auth.SessionIdleTTL <= 0 || c.Admin.Auth.SessionIdleTTL > c.Admin.JWT.RefreshTTL {

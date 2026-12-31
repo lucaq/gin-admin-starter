@@ -36,3 +36,16 @@ func TestBuildMenusRejectsUnknownComponent(t *testing.T) {
 		t.Fatal("BuildMenus() expected an error")
 	}
 }
+
+func TestInternalNavigationOnly(t *testing.T) {
+	for _, path := range []string{"//external", "https://external", "javascript:alert(1)", "/\\external", "/%2fexternal"} {
+		if localRoute(path) {
+			t.Error(path)
+		}
+	}
+	for _, path := range []string{"", "users", "/users/:id", "/tasks?name=request"} {
+		if !localRoute(path) {
+			t.Error(path)
+		}
+	}
+}

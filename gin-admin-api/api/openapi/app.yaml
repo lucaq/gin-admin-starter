@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Go App API
   version: 0.2.0
-  description: 前台独立认证契约；不接受后台员工令牌。基础设施故障返回 503，不能当作登出。
+  description: 登录和刷新请求上限为 8 KiB，超限返回 413 PAYLOAD_TOO_LARGE。X-Request-Mode 不改变会员认证。前台独立认证契约；不接受后台员工令牌。基础设施故障返回 503，不能当作登出。
 servers:
   - url: /
 security:
@@ -24,6 +24,7 @@ paths:
                 username: { type: string, maxLength: 64 }
                 password: { type: string, maxLength: 72 }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200': { $ref: '#/components/responses/Tokens' }
         '400': { description: 请求格式错误 }
         '401': { description: 凭证无效或账号不可用 }
@@ -44,6 +45,7 @@ paths:
               properties:
                 refresh_token: { type: string, maxLength: 512 }
       responses:
+        '413': { description: PAYLOAD_TOO_LARGE }
         '200': { $ref: '#/components/responses/Tokens' }
         '400': { description: 请求格式错误 }
         '401': { description: 会话失效或刷新令牌无效 }

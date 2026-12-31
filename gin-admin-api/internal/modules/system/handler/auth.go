@@ -26,7 +26,7 @@ func NewAdminAuthHandler(authService *service.AdminAuthService, repo *repository
 
 type loginRequest struct {
 	Username      string `json:"username" binding:"required,min=2,max=64"`
-	Password      string `json:"password" binding:"required,min=8,max=128"`
+	Password      string `json:"password" binding:"required,max=128"`
 	Remember      bool   `json:"remember"`
 	CaptchaID     string `json:"captcha_id" binding:"max=64"`
 	CaptchaAnswer string `json:"captcha_answer" binding:"max=3"`
@@ -72,7 +72,7 @@ func (h *AdminAuthHandler) Login(c *gin.Context) {
 			response.Error(c, http.StatusServiceUnavailable, "SESSION_UNAVAILABLE", "session service is unavailable")
 			return
 		}
-		if errors.Is(err, service.ErrInvalidCredentials) || errors.Is(err, service.ErrAccountUnavailable) {
+		if errors.Is(err, service.ErrInvalidCredentials) || errors.Is(err, service.ErrAccountUnavailable) || errors.Is(err, service.ErrSessionInvalid) {
 			response.Error(c, http.StatusUnauthorized, "INVALID_CREDENTIALS", "username or password is incorrect")
 			return
 		}
@@ -169,8 +169,11 @@ func (h *AdminAuthHandler) UpdateProfile(c *gin.Context) {
 		return
 	}
 	if err := h.service.UpdateProfile(c.Request.Context(), principal.User.ID, request.Nickname, request.Gender, request.Phone, request.Email, request.Avatar); err != nil {
+		if writeMutationError(c, err) {
+			return
+		}
 		if errors.Is(err, service.ErrProfileInvalid) {
-			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", "invalid gender dictionary value")
+			response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", "invalid profile")
 			return
 		}
 		response.Error(c, http.StatusInternalServerError, "PROFILE_UPDATE_FAILED", "failed to update profile")
@@ -200,7 +203,19 @@ func (h *AdminAuthHandler) ChangePassword(c *gin.Context) {
 			response.Error(c, http.StatusBadRequest, "CURRENT_PASSWORD_INVALID", "current password is incorrect")
 			return
 		}
-		response.Error(c, http.StatusBadRequest, "PASSWORD_INVALID", err.Error())
+		if writeMutationError(c, err) {
+			return
+		}
+		switch {
+		case errors.Is(err, service.ErrPasswordPolicy):
+			response.Error(c, 400, "PASSWORD_INVALID", "new password does not satisfy policy")
+		case errors.Is(err, service.ErrPasswordReused):
+			response.Error(c, 400, "PASSWORD_REUSED", "new password must differ")
+		case errors.Is(err, service.ErrSessionUnavailable):
+			response.Error(c, 503, "SESSION_UNAVAILABLE", "session unavailable")
+		default:
+			response.Error(c, 500, "PASSWORD_CHANGE_FAILED", "password change failed")
+		}
 		return
 	}
 	response.NoContent(c)

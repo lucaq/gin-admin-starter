@@ -56,11 +56,17 @@ func (r *Repository) DictionaryTypeByCode(ctx context.Context, code string) (mod
 }
 
 func (r *Repository) CreateDictionaryType(ctx context.Context, item *model.DictionaryType) error {
-	return dictionaryWriteError(r.db.WithContext(ctx).Create(item).Error)
+	return dictionaryWriteError(r.protected(ctx, func(tx *gorm.DB) error {
+		if err := tx.Create(item).Error; err != nil {
+			return err
+		}
+		Created(ctx, item.ID)
+		return nil
+	}))
 }
 
 func (r *Repository) UpdateDictionaryType(ctx context.Context, item model.DictionaryType) error {
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.protected(ctx, func(tx *gorm.DB) error {
 		var current model.DictionaryType
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, item.ID).Error; err != nil {
 			return normalizeNotFound(err)
@@ -73,7 +79,7 @@ func (r *Repository) UpdateDictionaryType(ctx context.Context, item model.Dictio
 }
 
 func (r *Repository) DeleteDictionaryType(ctx context.Context, id uint64) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.protected(ctx, func(tx *gorm.DB) error {
 		var item model.DictionaryType
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&item, id).Error; err != nil {
 			return normalizeNotFound(err)
@@ -135,7 +141,7 @@ func (r *Repository) DictionaryItemByID(ctx context.Context, id uint64) (model.D
 }
 
 func (r *Repository) CreateDictionaryItem(ctx context.Context, item *model.DictionaryItem) error {
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.protected(ctx, func(tx *gorm.DB) error {
 		var dictionaryType model.DictionaryType
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&dictionaryType, item.TypeID).Error; err != nil {
 			return normalizeNotFound(err)
@@ -145,13 +151,17 @@ func (r *Repository) CreateDictionaryItem(ctx context.Context, item *model.Dicti
 				return err
 			}
 		}
-		return tx.Create(item).Error
+		if err := tx.Create(item).Error; err != nil {
+			return err
+		}
+		Created(ctx, item.ID)
+		return nil
 	})
 	return dictionaryWriteError(err)
 }
 
 func (r *Repository) UpdateDictionaryItem(ctx context.Context, item model.DictionaryItem) error {
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.protected(ctx, func(tx *gorm.DB) error {
 		var current model.DictionaryItem
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, item.ID).Error; err != nil {
 			return normalizeNotFound(err)
@@ -175,14 +185,16 @@ func (r *Repository) UpdateDictionaryItem(ctx context.Context, item model.Dictio
 }
 
 func (r *Repository) DeleteDictionaryItem(ctx context.Context, id uint64) error {
-	result := r.db.WithContext(ctx).Delete(&model.DictionaryItem{}, id)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return r.protected(ctx, func(tx *gorm.DB) error {
+		result := tx.Delete(&model.DictionaryItem{}, id)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
 }
 
 func dictionaryWriteError(err error) error {

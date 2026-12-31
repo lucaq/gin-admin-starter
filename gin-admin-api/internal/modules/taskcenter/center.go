@@ -8,18 +8,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
 	"gin-admin-api/internal/modules/jobs"
+	"gin-admin-api/internal/modules/system/repository"
 	"gin-admin-api/internal/modules/system/service"
 	"gin-admin-api/internal/platform/authz"
 	"gin-admin-api/internal/platform/scheduler"
 	"gin-admin-api/internal/transport/http/middleware"
 	"gin-admin-api/internal/transport/http/response"
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
-	"net/url"
-	"strconv"
-	"strings"
-	"time"
 )
 
 type Key struct {
@@ -65,10 +68,10 @@ type Center struct {
 const clockSQL = "CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(6))*1000000 AS SIGNED)"
 
 var (
-	invalid  = errors.New("invalid input")
-	denied   = errors.New("access denied")
-	missing  = errors.New("not found")
-	conflict = errors.New("state changed")
+	errInvalid  = errors.New("invalid input")
+	errDenied   = errors.New("access denied")
+	errMissing  = errors.New("not found")
+	errConflict = errors.New("state changed")
 )
 
 type session struct {
@@ -107,7 +110,7 @@ func (s *session) authorize() error {
 	var u struct{ IsSuperAdmin bool }
 	s.scopes = nil
 	if s.Auth != nil && !s.Auth.Ready() {
-		return denied
+		return errDenied
 	}
 	sqlText := "SELECT u.is_super_admin FROM admin_users u JOIN admin_departments d ON d.id=u.primary_department_id WHERE d.status='ENABLED' AND u.id=? AND u.status='ACTIVE' AND u.deleted_at IS NULL AND NOT u.must_change_password"
 	args := []any{s.uid}
@@ -124,7 +127,7 @@ func (s *session) authorize() error {
 		return r.Error
 	}
 	if r.RowsAffected != 1 {
-		return denied
+		return errDenied
 	}
 	s.super = u.IsSuperAdmin
 	if s.super {
@@ -207,13 +210,13 @@ func (b *Center) handle(resource, op string) gin.HandlerFunc {
 		c.Header("Cache-Control", "no-store")
 		p, ok := middleware.AdminPrincipal(c)
 		if !ok {
-			reject(c, denied)
+			reject(c, errDenied)
 			return
 		}
 		s := session{Center: b, uid: p.User.ID, sessionID: p.SessionID, authVersion: p.User.AuthVersion, db: b.DB.WithContext(c.Request.Context())}
 		id := c.Param("id")
 		if len(id) > 96 {
-			reject(c, invalid)
+			reject(c, errInvalid)
 			return
 		}
 		var out any
@@ -235,10 +238,10 @@ func (b *Center) handle(resource, op string) gin.HandlerFunc {
 				}
 				if id != "" && resource == "jobs" {
 					if !s.can("detail") {
-						return denied
+						return errDenied
 					}
 				} else if !s.allowed(resource, "") {
-					return denied
+					return errDenied
 				}
 				q := c.Request.URL.Query()
 				if _, e := pagination(q); e != nil {
@@ -267,15 +270,19 @@ func (b *Center) handle(resource, op string) gin.HandlerFunc {
 func reject(c *gin.Context, err error) {
 	status, code := 503, "TASK_UNAVAILABLE"
 	switch {
-	case errors.Is(err, invalid):
+	case errors.Is(err, repository.ErrAuthorizationChanged):
+		status, code = 409, "AUTHORIZATION_CHANGED"
+	case errors.Is(err, repository.ErrAuthorizationUnavailable):
+		status, code = 503, "AUTHORIZATION_UNAVAILABLE"
+	case errors.Is(err, errInvalid):
 		status, code = 400, "TASK_INVALID"
-	case errors.Is(err, denied):
+	case errors.Is(err, errDenied):
 		status, code = 403, "FORBIDDEN"
-	case errors.Is(err, missing):
+	case errors.Is(err, errMissing):
 		status, code = 404, "TASK_NOT_FOUND"
 	case errors.Is(err, jobs.ErrPaused):
 		status, code = 409, "TASK_PAUSED"
-	case errors.Is(err, conflict), errors.Is(err, jobs.ErrConflict), errors.Is(err, jobs.ErrInvalid), errors.Is(err, scheduler.ErrPlan):
+	case errors.Is(err, errConflict), errors.Is(err, jobs.ErrConflict), errors.Is(err, jobs.ErrInvalid), errors.Is(err, scheduler.ErrPlan):
 		status, code = 409, "TASK_CONFLICT"
 	}
 	response.Error(c, status, code, code)
@@ -301,12 +308,12 @@ func pagination(q url.Values) (page, error) {
 	p := page{1, 20}
 	for k, v := range q {
 		if len(v) != 1 || len(v[0]) > 256 {
-			return p, invalid
+			return p, errInvalid
 		}
 		if k == "page" || k == "page_size" {
 			n, e := strconv.Atoi(v[0])
 			if e != nil || n < 1 || n > 1000000 {
-				return p, invalid
+				return p, errInvalid
 			}
 			if k == "page" {
 				p.Page = n
@@ -316,7 +323,7 @@ func pagination(q url.Values) (page, error) {
 		}
 	}
 	if p.Size > 100 {
-		return p, invalid
+		return p, errInvalid
 	}
 	return p, nil
 }
@@ -357,7 +364,7 @@ func (s *session) one(query string, args ...any) (row, error) {
 		return nil, err
 	}
 	if len(rows) != 1 {
-		return nil, missing
+		return nil, errMissing
 	}
 	return rows[0], nil
 }

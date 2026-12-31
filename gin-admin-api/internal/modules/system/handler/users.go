@@ -38,6 +38,7 @@ type createUserRequest struct {
 }
 
 type updateUserRequest struct {
+	ExpectedRevision    string   `json:"expected_revision" binding:"required"`
 	Nickname            string   `json:"nickname" binding:"required,min=1,max=64"`
 	Gender              string   `json:"gender" binding:"omitempty,max=100"`
 	Phone               string   `json:"phone" binding:"omitempty,max=32"`
@@ -49,11 +50,13 @@ type updateUserRequest struct {
 }
 
 type updateUserStatusRequest struct {
-	Status model.UserStatus `json:"status" binding:"required,oneof=ACTIVE DISABLED LOCKED LEFT"`
+	ExpectedRevision string           `json:"expected_revision" binding:"required"`
+	Status           model.UserStatus `json:"status" binding:"required,oneof=ACTIVE DISABLED LOCKED LEFT"`
 }
 
 type resetUserPasswordRequest struct {
-	NewPassword string `json:"new_password" binding:"required,max=128"`
+	ExpectedRevision string `json:"expected_revision" binding:"required"`
+	NewPassword      string `json:"new_password" binding:"required,max=128"`
 }
 
 func (h *UserHandler) List(c *gin.Context) {
@@ -140,6 +143,9 @@ func (h *UserHandler) Update(c *gin.Context) {
 		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", "invalid user request")
 		return
 	}
+	if !requireRevision(c, request.ExpectedRevision) {
+		return
+	}
 	result, err := h.service.Update(c.Request.Context(), actor, userID, service.UpdateUserInput{
 		Nickname: request.Nickname, Gender: request.Gender, Phone: request.Phone, Email: request.Email,
 		Avatar: request.Avatar, PrimaryDepartmentID: request.PrimaryDepartmentID,
@@ -166,6 +172,9 @@ func (h *UserHandler) SetStatus(c *gin.Context) {
 		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", "invalid user status request")
 		return
 	}
+	if !requireRevision(c, request.ExpectedRevision) {
+		return
+	}
 	if err := h.service.SetStatus(c.Request.Context(), actor, userID, request.Status); err != nil {
 		writeUserError(c, err)
 		return
@@ -180,6 +189,9 @@ func (h *UserHandler) Delete(c *gin.Context) {
 	}
 	userID, ok := userIDParam(c)
 	if !ok {
+		return
+	}
+	if !requireRevision(c, c.Query("expected_revision")) {
 		return
 	}
 	if err := h.service.Delete(c.Request.Context(), actor, userID); err != nil {
@@ -201,6 +213,9 @@ func (h *UserHandler) ResetPassword(c *gin.Context) {
 	var request resetUserPasswordRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
 		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", "new password is required")
+		return
+	}
+	if !requireRevision(c, request.ExpectedRevision) {
 		return
 	}
 	if err := h.service.ResetPassword(c.Request.Context(), actor, userID, request.NewPassword); err != nil {
@@ -251,6 +266,9 @@ func userStatusValid(status model.UserStatus) bool {
 }
 
 func writeUserError(c *gin.Context, err error) {
+	if writeMutationError(c, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, repository.ErrNotFound):
 		response.Error(c, http.StatusNotFound, "USER_NOT_FOUND", "user not found")
@@ -275,4 +293,31 @@ func writeUserError(c *gin.Context, err error) {
 	default:
 		response.Error(c, http.StatusInternalServerError, "USER_OPERATION_FAILED", "user operation failed")
 	}
+}
+
+func requireRevision(c *gin.Context, raw string) bool {
+	n, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil || n == 0 || strconv.FormatUint(n, 10) != raw {
+		response.Error(c, 400, "VALIDATION_ERROR", "positive expected_revision string required")
+		return false
+	}
+	c.Request = c.Request.WithContext(repository.WithExpectedRevision(c.Request.Context(), n))
+	return true
+}
+func writeMutationError(c *gin.Context, err error) bool {
+	switch {
+	case errors.Is(err, repository.ErrUserRevision):
+		response.Error(c, 409, "USER_REVISION_CONFLICT", "reload and review the user")
+	case errors.Is(err, repository.ErrAuthorizationChanged):
+		response.Error(c, 409, "AUTHORIZATION_CHANGED", "permissions changed, review before submitting")
+	case errors.Is(err, repository.ErrAuthorizationUnavailable):
+		response.Error(c, 503, "AUTHORIZATION_UNAVAILABLE", "authorization unavailable")
+	case errors.Is(err, repository.ErrActorExpired):
+		response.Error(c, 401, "SESSION_INVALID", "session invalid")
+	case errors.Is(err, repository.ErrCommitUnknown):
+		response.Error(c, 503, "COMMIT_UNKNOWN", "verify the result before retrying")
+	default:
+		return false
+	}
+	return true
 }

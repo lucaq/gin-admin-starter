@@ -62,6 +62,7 @@ export interface RoleRecord {
 }
 
 export interface AdminUserRecord {
+  editRevision?: string;
   id: number;
   username: string;
   nickname: string;

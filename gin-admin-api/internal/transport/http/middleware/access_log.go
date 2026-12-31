@@ -16,7 +16,7 @@ func AccessLog(log *slog.Logger) gin.HandlerFunc {
 		log.InfoContext(c.Request.Context(), "http request",
 			"request_id", response.RequestID(c),
 			"method", c.Request.Method,
-			"path", c.Request.URL.Path,
+
 			"route", c.FullPath(),
 			"status", c.Writer.Status(),
 			"latency_ms", time.Since(startedAt).Milliseconds(),

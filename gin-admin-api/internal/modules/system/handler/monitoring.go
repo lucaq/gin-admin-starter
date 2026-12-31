@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -46,6 +47,15 @@ func (h *MonitoringHandler) ForceLogout(c *gin.Context) {
 		return
 	}
 	if err := h.service.ForceLogout(c.Request.Context(), principal.User, strings.TrimSpace(c.Param("id"))); err != nil {
+		if writeMutationError(c, err) {
+			return
+		}
+		if errors.Is(err, service.ErrCleanupPending) {
+			slog.Warn("session cache cleanup pending", "request_id", response.RequestID(c))
+			c.Header("X-Session-Cleanup", "pending")
+			response.NoContent(c)
+			return
+		}
 		if errors.Is(err, service.ErrOnlineSessionNotFound) {
 			response.Error(c, http.StatusNotFound, "ONLINE_SESSION_NOT_FOUND", "online session not found")
 			return

@@ -176,6 +176,9 @@ func dictionaryItemInput(request dictionaryItemRequest) service.DictionaryItemIn
 }
 
 func writeDictionaryError(c *gin.Context, err error) {
+	if writeMutationError(c, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, service.ErrDictionaryValidation):
 		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", "invalid dictionary input")

@@ -21,6 +21,7 @@ func TestLiveGrantsAndConcurrentBoot(t *testing.T) {
 	db := b.DB
 	must(t, db.Exec("UPDATE admin_users SET is_super_admin=0 WHERE id=2").Error)
 	must(t, db.Exec("INSERT INTO admin_user_roles SELECT 2,id FROM admin_roles WHERE code='super_admin'").Error)
+	must(t, db.Exec("INSERT INTO casbin_rule(ptype,v0,v1) VALUES('g','user:2','role:super_admin')").Error)
 	start := make(chan struct{})
 	errs := make(chan error, 4)
 	var wg sync.WaitGroup
@@ -44,7 +45,7 @@ func TestLiveGrantsAndConcurrentBoot(t *testing.T) {
 	must(t, err)
 	check(t, page.num("total") == 0, page)
 	_, err = scoped.detail("jobs", id, false)
-	check(t, errors.Is(err, missing), err)
+	check(t, errors.Is(err, errMissing), err)
 	scoped.scopes = []Scope{{Domain: "test", Subject: "a"}}
 	page, err = scoped.list("jobs", nil)
 	must(t, err)
@@ -144,7 +145,7 @@ func TestReviewAndReconcileOnly(t *testing.T) {
 	_, e := issue(b, 1, "jobs", id, "reconcile", rand.Text(), cmd)
 	must(t, e)
 	_, e = issue(b, 2, "jobs", id, "reconcile", rand.Text(), cmd)
-	check(t, errors.Is(e, conflict), e)
+	check(t, errors.Is(e, errConflict), e)
 	var n int64
 	must(t, b.DB.Raw("SELECT COUNT(*) FROM jobs WHERE (kind='verify' AND external_id IS NULL) OR (operation_id=? AND external_id='external' AND status='cancelled')", op).Scan(&n).Error)
 	check(t, n == 2, n)
@@ -152,10 +153,10 @@ func TestReviewAndReconcileOnly(t *testing.T) {
 func TestLimitsAndPermissions(t *testing.T) {
 	b := testCenter(t)
 	_, e := actor(b, 1).list("jobs", url.Values{"page_size": {"101"}})
-	check(t, errors.Is(e, invalid), e)
+	check(t, errors.Is(e, errInvalid), e)
 	for _, body := range []row{{"mode": "advance"}, {"mode": "advance", "reason": "token=fixture", "revision": digest(1)}, {"mode": "advance", "revision": digest(1), "reason": "test", "script": "noop"}} {
 		_, e = issue(b, 1, "jobs", "id", "advance", rand.Text(), body)
-		check(t, errors.Is(e, invalid), e)
+		check(t, errors.Is(e, errInvalid), e)
 	}
 	global := detail(t, b, "limits", fmt.Sprintf("%x", hash("")))
 	_, e = issue(b, 1, "limits", global.str("id"), "limit", rand.Text(), row{"reason": "test", "revision": global["revision"], "concurrency": 4, "paused": true})
@@ -193,12 +194,12 @@ func TestCancelRechecksExternalAndRevocation(t *testing.T) {
 	}
 	must(t, b.DB.Exec("UPDATE admin_users SET is_super_admin=0 WHERE id=2").Error)
 	must(t, tx.Commit().Error)
-	check(t, errors.Is(<-done, denied), "revoked during wait")
+	check(t, errors.Is(<-done, errDenied), "revoked during wait")
 	must(t, b.DB.Exec("UPDATE jobs SET external_id='provider-marker' WHERE id=?", id).Error)
 	p := b.Policies[Key{"report", 1}]
 	p.Validate = func(_ *gorm.DB, _ uint64, w Work, _ string) error {
 		if w.ExternalID != "" {
-			return denied
+			return errDenied
 		}
 		return nil
 	}
@@ -207,7 +208,7 @@ func TestCancelRechecksExternalAndRevocation(t *testing.T) {
 	check(t, !strings.Contains(fmt.Sprint(r), "provider-marker"), "leaked reference")
 	cmd["revision"] = r["revision"]
 	_, e = issue(b, 1, "operations", op, "cancel", rand.Text(), cmd)
-	check(t, errors.Is(e, denied), e)
+	check(t, errors.Is(e, errDenied), e)
 	check(t, detail(t, b, "jobs", id)["status"] == "queued", "wrongly cancelled")
 }
 func TestDeadlineAtRebuild(t *testing.T) {

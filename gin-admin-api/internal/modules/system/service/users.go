@@ -44,6 +44,7 @@ type UserList struct {
 }
 
 type UserDTO struct {
+	EditRevision        uint64            `json:"edit_revision,string"`
 	ID                  uint64            `json:"id"`
 	Username            string            `json:"username"`
 	Nickname            string            `json:"nickname"`
@@ -146,6 +147,9 @@ func (s *UserService) Detail(ctx context.Context, actor model.User, userID uint6
 
 func (s *UserService) Create(ctx context.Context, actor model.User, input CreateUserInput) (UserDTO, error) {
 	normalizeCreateUser(&input)
+	if !localRoute(input.Avatar) {
+		return UserDTO{}, ErrUserValidation
+	}
 	if err := validateManagedUser(input.Username, input.Nickname, input.Gender, input.PrimaryDepartmentID, input.RoleIDs, input.JobIDs, input.Status); err != nil {
 		return UserDTO{}, err
 	}
@@ -186,6 +190,9 @@ func (s *UserService) Create(ctx context.Context, actor model.User, input Create
 
 func (s *UserService) Update(ctx context.Context, actor model.User, userID uint64, input UpdateUserInput) (UserDTO, error) {
 	normalizeUpdateUser(&input)
+	if !localRoute(input.Avatar) {
+		return UserDTO{}, ErrUserValidation
+	}
 	if err := validateManagedUser("unchanged", input.Nickname, input.Gender, input.PrimaryDepartmentID, input.RoleIDs, input.JobIDs, model.UserStatusActive); err != nil {
 		return UserDTO{}, err
 	}
@@ -213,7 +220,7 @@ func (s *UserService) Update(ctx context.Context, actor model.User, userID uint6
 	if err := s.repository.UpdateUser(ctx, repository.UpdateUserParams{
 		UserID: userID, Nickname: input.Nickname, Gender: input.Gender, Phone: input.Phone,
 		Email: input.Email, Avatar: input.Avatar, PrimaryDepartmentID: input.PrimaryDepartmentID,
-		RoleIDs: input.RoleIDs, JobIDs: input.JobIDs, UpdatedBy: actor.ID, SecurityChanged: securityChanged,
+		RoleIDs: input.RoleIDs, JobIDs: input.JobIDs, UpdatedBy: actor.ID,
 	}); err != nil {
 		return UserDTO{}, err
 	}
@@ -399,9 +406,8 @@ func (s *UserService) rebuildAuthorization(ctx context.Context) error {
 	if s.projection == nil {
 		return errors.New("authorization projection is required")
 	}
-	if err := s.projection.Rebuild(ctx); err != nil {
-		return fmt.Errorf("rebuild authorization projection: %w", err)
-	}
+	// Publication already committed. The next request synchronizes or fails closed.
+	_ = s.projection.Rebuild(ctx)
 	return nil
 }
 
@@ -419,7 +425,7 @@ func userDTO(record repository.UserRecord) UserDTO {
 		jobIDList = append(jobIDList, job.ID)
 	}
 	return UserDTO{
-		ID: record.User.ID, Username: record.User.Username, Nickname: record.User.Nickname,
+		EditRevision: record.User.EditRevision, ID: record.User.ID, Username: record.User.Username, Nickname: record.User.Nickname,
 		Gender: record.User.Gender, Phone: record.User.Phone, Email: record.User.Email, Avatar: record.User.Avatar,
 		PrimaryDepartmentID: record.User.PrimaryDepartmentID,
 		Department:          DepartmentSummary{ID: record.Department.ID, Code: record.Department.Code, Name: record.Department.Name},

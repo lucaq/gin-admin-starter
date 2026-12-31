@@ -80,16 +80,6 @@ func NewRoleService(repo *repository.Repository, projection AuthorizationProject
 	return &RoleService{repository: repo, projection: projection}
 }
 
-func (s *RoleService) rebuild(ctx context.Context) error {
-	if s.projection == nil {
-		return errors.New("authorization projection is required")
-	}
-	if err := s.projection.Rebuild(ctx); err != nil {
-		return &ProjectionRebuildError{Cause: err}
-	}
-	return nil
-}
-
 func (s *RoleService) List(ctx context.Context, actor AdminPrincipal, input RoleListInput) (PageResult[RoleDTO], error) {
 	if input.Page < 1 {
 		input.Page = 1
@@ -225,11 +215,8 @@ func (s *RoleService) Delete(ctx context.Context, actor AdminPrincipal, id uint6
 		}
 		return ChangeResult[struct{}]{}, err
 	}
-	result := ChangeResult[struct{}]{ProjectionRebuildNeeded: true}
-	if err := s.rebuild(ctx); err != nil {
-		return result, err
-	}
-	result.ProjectionRebuildNeeded = false
+	result := ChangeResult[struct{}]{}
+	result.ProjectionRebuildNeeded = s.projection == nil || s.projection.Rebuild(ctx) != nil
 	return result, nil
 }
 
@@ -262,11 +249,8 @@ func (s *RoleService) ReplacePermissions(ctx context.Context, actor AdminPrincip
 }
 
 func (s *RoleService) changedRole(ctx context.Context, id uint64) (ChangeResult[RoleDTO], error) {
-	result := ChangeResult[RoleDTO]{ProjectionRebuildNeeded: true}
-	if err := s.rebuild(ctx); err != nil {
-		return result, err
-	}
-	result.ProjectionRebuildNeeded = false
+	result := ChangeResult[RoleDTO]{}
+	result.ProjectionRebuildNeeded = s.projection == nil || s.projection.Rebuild(ctx) != nil
 	aggregate, err := s.repository.RoleAggregateByID(ctx, id)
 	if err != nil {
 		return result, err
@@ -276,14 +260,6 @@ func (s *RoleService) changedRole(ctx context.Context, id uint64) (ChangeResult[
 	result.Value.Assignable = true
 	return result, nil
 }
-
-type ProjectionRebuildError struct {
-	Cause error
-}
-
-func (e *ProjectionRebuildError) Error() string { return "authorization projection rebuild failed" }
-
-func (e *ProjectionRebuildError) Unwrap() error { return e.Cause }
 
 func (s *RoleService) validateWrite(ctx context.Context, actor AdminPrincipal, input RoleInput, current *model.Role) (repository.RoleWrite, error) {
 	name, code := strings.TrimSpace(input.Name), strings.TrimSpace(input.Code)

@@ -48,12 +48,12 @@ func (s *session) detail(res, id string, lock bool) (row, error) {
 				return r, nil
 			}
 		}
-		return nil, missing
+		return nil, errMissing
 	}
 	q := s.query(res)
 	expr := map[string]string{"jobs": "j.id", "operations": "o.id", "schedules": scheduleID, "workers": "w.id", "events": "e.id", "actions": "m.id"}[res]
 	if expr == "" {
-		return nil, invalid
+		return nil, errInvalid
 	}
 	q.add(expr+"=?", id)
 	suffix := ""

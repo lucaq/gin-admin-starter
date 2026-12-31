@@ -112,7 +112,7 @@ func TestCenterCommands(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	b := testCenter(t)
 	db := b.DB
-	id, op := task(t, b)
+	id, _ := task(t, b)
 	must(t, db.Exec("UPDATE jobs SET status='retrying',ready_at="+clockSQL+"+60000000 WHERE id=?", id).Error)
 	cmd := row{"reason": "test", "revision": detail(t, b, "jobs", id)["revision"], "mode": "advance"}
 	key := rand.Text()
@@ -131,26 +131,26 @@ func TestCenterCommands(t *testing.T) {
 	must(t, e)
 	check(t, got["id"] == out[0]["id"], got)
 	_, e = actor(b, 2).lookup(key)
-	check(t, errors.Is(e, missing), e)
+	check(t, errors.Is(e, errMissing), e)
 	cmd["reason"] = "different"
 	_, e = issue(b, 1, "jobs", id, "advance", key, cmd)
-	check(t, errors.Is(e, conflict), e)
+	check(t, errors.Is(e, errConflict), e)
 	must(t, db.Exec("UPDATE jobs SET status='failed',ready_at=NULL WHERE id=?", id).Error)
 	cmd = row{"reason": "test", "revision": detail(t, b, "jobs", id)["revision"], "mode": "relaunch"}
 	for i := range 2 {
 		wg.Go(func() { out[i], errs[i] = issue(b, uint64(i+1), "jobs", id, "advance", rand.Text(), cmd) })
 	}
 	wg.Wait()
-	check(t, (errs[0] == nil && errors.Is(errs[1], conflict)) || (errs[1] == nil && errors.Is(errs[0], conflict)), errs)
+	check(t, (errs[0] == nil && errors.Is(errs[1], errConflict)) || (errs[1] == nil && errors.Is(errs[0], errConflict)), errs)
 	var count int64
 	must(t, db.Raw("SELECT COUNT(*) FROM task_management_actions WHERE source_job=?", id).Scan(&count).Error)
 	check(t, count == 1, count)
-	_, op = task(t, b)
+	_, op := task(t, b)
 	before := detail(t, b, "operations", op)
 	must(t, db.Exec("UPDATE jobs SET generation=generation+1 WHERE operation_id=?", op).Error)
 	cmd = row{"reason": "test", "revision": before["revision"]}
 	_, e = issue(b, 1, "operations", op, "cancel", rand.Text(), cmd)
-	check(t, errors.Is(e, conflict), e)
+	check(t, errors.Is(e, errConflict), e)
 	cmd["revision"] = detail(t, b, "operations", op)["revision"]
 	_, e = issue(b, 1, "operations", op, "cancel", rand.Text(), cmd)
 	must(t, e)
@@ -185,7 +185,7 @@ func TestEventAndLimit(t *testing.T) {
 	_, err := issue(b, 1, "events", event, "redeliver", rand.Text(), body)
 	must(t, err)
 	_, err = issue(b, 2, "events", event, "redeliver", rand.Text(), body)
-	check(t, errors.Is(err, conflict), err)
+	check(t, errors.Is(err, errConflict), err)
 	w := jobs.NewWorker(db)
 	poison := errors.New("synthetic consumer failure")
 	w.Consume("b", "fact", 1, func(tx *gorm.DB, e jobs.Event) error { return poison })
@@ -257,7 +257,7 @@ func TestManualPlan(t *testing.T) {
 	_, err = issue(b, 1, "schedules", id, "trigger", rand.Text(), cmd)
 	must(t, err)
 	_, err = issue(b, 2, "schedules", id, "trigger", rand.Text(), cmd)
-	check(t, errors.Is(err, conflict), err)
+	check(t, errors.Is(err, errConflict), err)
 	current := detail(t, b, "schedules", id)
 	check(t, plan["next_at"] == current["next_at"], current)
 	runs, err := actor(b, 1).runs(id, nil)

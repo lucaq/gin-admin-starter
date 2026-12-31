@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/rand"
 	"testing"
 	"time"
 )
@@ -59,24 +60,25 @@ func TestWildcardCORSIsRejected(t *testing.T) {
 
 func TestAdminConfigurationPrefersExplicitRealmAndSupportsLegacyNames(t *testing.T) {
 	t.Setenv("MEMBER_JWT_SECRET", "test-member-secret-123456789012345")
-	t.Setenv("JWT_SECRET", "legacy-secret-1234567890123456789")
+	legacyKey, explicitKey := rand.Text()+rand.Text(), rand.Text()+rand.Text()
+	t.Setenv("JWT_SECRET", legacyKey)
 	t.Setenv("JWT_AUDIENCE", "legacy-admin")
 	legacy, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if legacy.Admin.JWT.Audience != "legacy-admin" || legacy.Admin.JWT.Secret != "legacy-secret-1234567890123456789" {
-		t.Fatalf("legacy admin JWT = %+v", legacy.Admin.JWT)
+	if legacy.Admin.JWT.Audience != "legacy-admin" || legacy.Admin.JWT.Secret != legacyKey {
+		t.Fatal("legacy admin JWT configuration mismatch")
 	}
 
-	t.Setenv("ADMIN_JWT_SECRET", "explicit-secret-12345678901234567")
+	t.Setenv("ADMIN_JWT_SECRET", explicitKey)
 	t.Setenv("ADMIN_JWT_AUDIENCE", "explicit-admin")
 	explicit, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if explicit.Admin.JWT.Audience != "explicit-admin" || explicit.Admin.JWT.Secret != "explicit-secret-12345678901234567" {
-		t.Fatalf("explicit admin JWT = %+v", explicit.Admin.JWT)
+	if explicit.Admin.JWT.Audience != "explicit-admin" || explicit.Admin.JWT.Secret != explicitKey {
+		t.Fatal("explicit admin JWT configuration mismatch")
 	}
 }
 

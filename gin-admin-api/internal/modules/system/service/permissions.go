@@ -61,16 +61,6 @@ func NewPermissionService(repo *repository.Repository, projection AuthorizationP
 	return &PermissionService{repository: repo, projection: projection}
 }
 
-func (s *PermissionService) rebuild(ctx context.Context) error {
-	if s.projection == nil {
-		return errors.New("authorization projection is required")
-	}
-	if err := s.projection.Rebuild(ctx); err != nil {
-		return &ProjectionRebuildError{Cause: err}
-	}
-	return nil
-}
-
 func (s *PermissionService) List(ctx context.Context, includeDisabled bool) ([]PermissionNodeDTO, error) {
 	nodes, err := s.repository.ListPermissionNodes(ctx, includeDisabled)
 	if err != nil {
@@ -203,11 +193,8 @@ func (s *PermissionService) Delete(ctx context.Context, id uint64) (ChangeResult
 		}
 		return ChangeResult[struct{}]{}, err
 	}
-	result := ChangeResult[struct{}]{ProjectionRebuildNeeded: true}
-	if err := s.rebuild(ctx); err != nil {
-		return result, err
-	}
-	result.ProjectionRebuildNeeded = false
+	result := ChangeResult[struct{}]{}
+	result.ProjectionRebuildNeeded = s.projection == nil || s.projection.Rebuild(ctx) != nil
 	return result, nil
 }
 
@@ -239,6 +226,9 @@ func protectedPermissionNode(node model.PermissionNode) bool {
 func (s *PermissionService) validatedNode(ctx context.Context, exceptID uint64, input PermissionNodeInput) (model.PermissionNode, error) {
 	input.Title, input.Name, input.Path = strings.TrimSpace(input.Title), strings.TrimSpace(input.Name), strings.TrimSpace(input.Path)
 	input.Component, input.Redirect = strings.TrimSpace(input.Component), strings.TrimSpace(input.Redirect)
+	if !localRoute(input.Path) || !localRoute(input.Redirect) {
+		return model.PermissionNode{}, ErrValidation
+	}
 	input.Icon, input.Permission = strings.TrimSpace(input.Icon), strings.TrimSpace(input.Permission)
 	if input.Title == "" || !validPermissionType(input.Type) || input.ParentID == exceptID && exceptID != 0 {
 		return model.PermissionNode{}, ErrValidation
@@ -304,11 +294,8 @@ func (s *PermissionService) preventCycle(ctx context.Context, id uint64, parentI
 }
 
 func (s *PermissionService) changedNode(ctx context.Context, id uint64) (ChangeResult[PermissionNodeDTO], error) {
-	result := ChangeResult[PermissionNodeDTO]{ProjectionRebuildNeeded: true}
-	if err := s.rebuild(ctx); err != nil {
-		return result, err
-	}
-	result.ProjectionRebuildNeeded = false
+	result := ChangeResult[PermissionNodeDTO]{}
+	result.ProjectionRebuildNeeded = s.projection == nil || s.projection.Rebuild(ctx) != nil
 	node, err := s.repository.PermissionNodeByID(ctx, id)
 	if err != nil {
 		return result, err

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -66,7 +67,6 @@ type UpdateUserParams struct {
 	RoleIDs             []uint64
 	JobIDs              []uint64
 	UpdatedBy           uint64
-	SecurityChanged     bool
 }
 
 func (r *Repository) ListUsers(ctx context.Context, filter UserFilter) ([]UserRecord, int64, error) {
@@ -143,7 +143,7 @@ func (r *Repository) EnabledRolesByIDs(ctx context.Context, ids []uint64) ([]mod
 func (r *Repository) CreateUser(ctx context.Context, params CreateUserParams) (uint64, error) {
 	params.RoleIDs = uniqueUserIDs(params.RoleIDs)
 	params.JobIDs = uniqueUserIDs(params.JobIDs)
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.authority(ctx, func(tx *gorm.DB) error {
 		if err := validateUserReferences(tx, params.User.PrimaryDepartmentID, params.RoleIDs, params.JobIDs); err != nil {
 			return err
 		}
@@ -160,6 +160,7 @@ func (r *Repository) CreateUser(ctx context.Context, params CreateUserParams) (u
 			}
 			return err
 		}
+		Created(ctx, params.User.ID)
 		if err := replaceUserRelations(tx, params.User.ID, params.RoleIDs, params.JobIDs); err != nil {
 			return err
 		}
@@ -174,7 +175,8 @@ func (r *Repository) CreateUser(ctx context.Context, params CreateUserParams) (u
 func (r *Repository) UpdateUser(ctx context.Context, params UpdateUserParams) error {
 	params.RoleIDs = uniqueUserIDs(params.RoleIDs)
 	params.JobIDs = uniqueUserIDs(params.JobIDs)
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	changed := true
+	return r.change(ctx, &changed, params.UserID, func(tx *gorm.DB) error {
 		var user model.User
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND deleted_at IS NULL", params.UserID).First(&user).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -182,24 +184,41 @@ func (r *Repository) UpdateUser(ctx context.Context, params UpdateUserParams) er
 			}
 			return err
 		}
+		if err := checkEdit(ctx, user); err != nil {
+			return err
+		}
+		var old []uint64
+		if err := tx.Model(&model.UserRole{}).Where("user_id=?", params.UserID).Order("role_id").Pluck("role_id", &old).Error; err != nil {
+			return err
+		}
+		slices.Sort(params.RoleIDs)
+		rolesChanged := !slices.Equal(old, params.RoleIDs)
+		changed = rolesChanged || user.PrimaryDepartmentID != params.PrimaryDepartmentID
+		if changed && params.UpdatedBy == params.UserID {
+			return ErrAuthorizationChanged
+		}
+
 		if err := validateUserReferences(tx, params.PrimaryDepartmentID, params.RoleIDs, params.JobIDs); err != nil {
 			return err
 		}
 		updates := map[string]any{
 			"nickname": params.Nickname, "gender": params.Gender, "phone": params.Phone,
 			"email": params.Email, "avatar": params.Avatar, "primary_department_id": params.PrimaryDepartmentID,
-			"updated_by": params.UpdatedBy,
+			"edit_revision": gorm.Expr("edit_revision + 1"), "updated_by": params.UpdatedBy,
 		}
-		if params.SecurityChanged {
+		if changed {
 			updates["auth_version"] = gorm.Expr("auth_version + 1")
 		}
 		if err := tx.Model(&model.User{}).Where("id = ? AND deleted_at IS NULL", params.UserID).Updates(updates).Error; err != nil {
 			return err
 		}
+		if !rolesChanged {
+			params.RoleIDs = nil
+		}
 		if err := replaceUserRelations(tx, params.UserID, params.RoleIDs, params.JobIDs); err != nil {
 			return err
 		}
-		if params.SecurityChanged {
+		if changed {
 			if err := revokeUserSessionsTx(tx, params.UserID); err != nil {
 				return err
 			}
@@ -209,12 +228,17 @@ func (r *Repository) UpdateUser(ctx context.Context, params UpdateUserParams) er
 }
 
 func (r *Repository) UpdateUserStatus(ctx context.Context, userID, updatedBy uint64, status model.UserStatus) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	changed := true
+	return r.change(ctx, &changed, userID, func(tx *gorm.DB) error {
 		user, err := lockUser(tx, userID)
 		if err != nil {
 			return err
 		}
+		if err := checkEdit(ctx, user); err != nil {
+			return err
+		}
 		if user.Status == status {
+			changed = false
 			return nil
 		}
 		if user.IsSuperAdmin && status != model.UserStatusActive {
@@ -223,7 +247,7 @@ func (r *Repository) UpdateUserStatus(ctx context.Context, userID, updatedBy uin
 			}
 		}
 		if err := tx.Model(&model.User{}).Where("id = ?", userID).Updates(map[string]any{
-			"status": status, "updated_by": updatedBy, "auth_version": gorm.Expr("auth_version + 1"),
+			"status": status, "edit_revision": gorm.Expr("edit_revision + 1"), "updated_by": updatedBy, "auth_version": gorm.Expr("auth_version + 1"),
 		}).Error; err != nil {
 			return err
 		}
@@ -235,9 +259,12 @@ func (r *Repository) UpdateUserStatus(ctx context.Context, userID, updatedBy uin
 }
 
 func (r *Repository) SoftDeleteUser(ctx context.Context, userID, updatedBy uint64) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.authority(ctx, func(tx *gorm.DB) error {
 		user, err := lockUser(tx, userID)
 		if err != nil {
+			return err
+		}
+		if err := checkEdit(ctx, user); err != nil {
 			return err
 		}
 		if user.IsSuperAdmin {
@@ -247,7 +274,7 @@ func (r *Repository) SoftDeleteUser(ctx context.Context, userID, updatedBy uint6
 		}
 		now := time.Now().UTC()
 		if err := tx.Model(&model.User{}).Where("id = ?", userID).Updates(map[string]any{
-			"status": model.UserStatusLeft, "deleted_at": now, "updated_by": updatedBy,
+			"status": model.UserStatusLeft, "deleted_at": now, "edit_revision": gorm.Expr("edit_revision + 1"), "updated_by": updatedBy,
 			"auth_version": gorm.Expr("auth_version + 1"),
 		}).Error; err != nil {
 			return err
@@ -260,13 +287,17 @@ func (r *Repository) SoftDeleteUser(ctx context.Context, userID, updatedBy uint6
 }
 
 func (r *Repository) ResetUserPassword(ctx context.Context, userID, updatedBy uint64, passwordHash string) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if _, err := lockUser(tx, userID); err != nil {
+	return r.change(ctx, nil, userID, func(tx *gorm.DB) error {
+		user, err := lockUser(tx, userID)
+		if err != nil {
+			return err
+		}
+		if err := checkEdit(ctx, user); err != nil {
 			return err
 		}
 		if err := tx.Model(&model.User{}).Where("id = ?", userID).Updates(map[string]any{
 			"password_hash": passwordHash, "password_changed_at": gorm.Expr("UTC_TIMESTAMP(6)"),
-			"must_change_password": true, "auth_version": gorm.Expr("auth_version + 1"), "updated_by": updatedBy,
+			"must_change_password": true, "auth_version": gorm.Expr("auth_version + 1"), "edit_revision": gorm.Expr("edit_revision + 1"), "updated_by": updatedBy,
 		}).Error; err != nil {
 			return err
 		}
@@ -383,8 +414,10 @@ func validateUserReferences(tx *gorm.DB, departmentID uint64, roleIDs, jobIDs []
 }
 
 func replaceUserRelations(tx *gorm.DB, userID uint64, roleIDs, jobIDs []uint64) error {
-	if err := tx.Where("user_id = ?", userID).Delete(&model.UserRole{}).Error; err != nil {
-		return err
+	if roleIDs != nil {
+		if err := tx.Where("user_id = ?", userID).Delete(&model.UserRole{}).Error; err != nil {
+			return err
+		}
 	}
 	if err := tx.Where("user_id = ?", userID).Delete(&model.UserJob{}).Error; err != nil {
 		return err

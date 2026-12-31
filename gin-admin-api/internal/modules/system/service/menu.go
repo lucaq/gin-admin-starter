@@ -2,7 +2,9 @@ package service
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
+	"strings"
 
 	"gin-admin-api/internal/modules/system/model"
 )
@@ -116,6 +118,9 @@ func BuildMenus(nodes []model.PermissionNode) ([]MenuItem, error) {
 			if node.ParentID != nil {
 				parent = *node.ParentID
 			}
+			if !localRoute(node.Path) || !localRoute(node.Redirect) {
+				return nil, ErrValidation
+			}
 			items = append(items, MenuItem{
 				ID: node.ID, ParentID: parent, Path: node.Path, Name: name, Component: node.ComponentKey, Redirect: node.Redirect,
 				Meta:     MenuMeta{Title: node.Title, Icon: node.Icon, Hidden: node.Hidden, Breadcrumb: true, NoCache: !node.Cache},
@@ -125,4 +130,14 @@ func BuildMenus(nodes []model.PermissionNode) ([]MenuItem, error) {
 		return items, nil
 	}
 	return build(0)
+}
+
+// Check both incoming edits and legacy menu rows before sending navigation
+// targets to a browser. Relative child routes and /:parameters are valid.
+func localRoute(raw string) bool {
+	if raw == "" {
+		return true
+	}
+	u, err := url.Parse(raw)
+	return err == nil && !u.IsAbs() && u.Host == "" && strings.TrimSpace(raw) == raw && !strings.HasPrefix(raw, "//") && !strings.HasPrefix(u.Path, "//") && !strings.ContainsAny(u.Path, "\\\r\n\t")
 }

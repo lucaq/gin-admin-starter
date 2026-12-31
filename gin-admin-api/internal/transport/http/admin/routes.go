@@ -39,7 +39,7 @@ func Register(router *gin.Engine, dependencies Dependencies) {
 		return
 	}
 	business := group.Group("")
-	business.Use(appmiddleware.AuthenticateAdmin(dependencies.AuthService), appmiddleware.RequireAuthorizationReady(dependencies.Authorizer))
+	business.Use(appmiddleware.RequireAuthorizationReady(dependencies.Authorizer), appmiddleware.AuthenticateAdmin(dependencies.AuthService), appmiddleware.BodyLimit())
 	for _, register := range dependencies.Modules {
 		if register != nil {
 			register(business)
@@ -53,23 +53,23 @@ func registerSystemRoutes(admin *gin.RouterGroup, dependencies Dependencies) {
 	}
 	auth := admin.Group("/auth")
 	auth.GET("/captcha", dependencies.AuthHandler.Captcha)
-	auth.POST("/login", appmiddleware.RequireAuthorizationReady(dependencies.Authorizer), dependencies.AuthHandler.Login)
-	auth.POST("/refresh", appmiddleware.RequireAuthorizationReady(dependencies.Authorizer), dependencies.AuthHandler.Refresh)
+	auth.POST("/login", appmiddleware.RequireAuthorizationReady(dependencies.Authorizer), appmiddleware.BodyLimit(), dependencies.AuthHandler.Login)
+	auth.POST("/refresh", appmiddleware.RequireAuthorizationReady(dependencies.Authorizer), appmiddleware.BodyLimit(), dependencies.AuthHandler.Refresh)
 
 	protected := auth.Group("")
-	protected.Use(appmiddleware.AuthenticateAdmin(dependencies.AuthService), appmiddleware.RequireAuthorizationReady(dependencies.Authorizer))
+	protected.Use(appmiddleware.RequireAuthorizationReady(dependencies.Authorizer), appmiddleware.AuthenticateAdmin(dependencies.AuthService), appmiddleware.BodyLimit())
 	protected.DELETE("/logout", dependencies.AuthHandler.Logout)
 	protected.GET("/me", dependencies.AuthHandler.Me)
 	protected.GET("/menus", dependencies.AuthHandler.Menus)
-	protected.PATCH("/profile", dependencies.AuthHandler.UpdateProfile)
-	protected.PUT("/password", dependencies.AuthHandler.ChangePassword)
+	protected.PATCH("/profile", audit(dependencies, "account:profile", "account"), dependencies.AuthHandler.UpdateProfile)
+	protected.PUT("/password", audit(dependencies, "account:password", "account"), dependencies.AuthHandler.ChangePassword)
 	protected.GET("/security", dependencies.AuthHandler.Security)
 	protected.GET("/sessions", dependencies.AuthHandler.Sessions)
 	protected.DELETE("/sessions/:id", dependencies.AuthHandler.RevokeSession)
 	protected.GET("/login-logs", dependencies.AuthHandler.LoginLogs)
 
 	management := admin.Group("")
-	management.Use(appmiddleware.AuthenticateAdmin(dependencies.AuthService), appmiddleware.RequireAuthorizationReady(dependencies.Authorizer))
+	management.Use(appmiddleware.RequireAuthorizationReady(dependencies.Authorizer), appmiddleware.AuthenticateAdmin(dependencies.AuthService), appmiddleware.BodyLimit())
 	registerUserRoutes(management, dependencies)
 	registerRoleRoutes(management, dependencies)
 	registerPermissionRoutes(management, dependencies)

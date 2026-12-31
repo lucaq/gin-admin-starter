@@ -95,6 +95,19 @@ export function enumText(
 export function errorText(code: string | undefined, raw: string) {
   const pair =
     code && Object.hasOwn(seeds.errors, code) ? (seeds.errors as CatalogGroup)[code] : undefined
+  if (
+    pair &&
+    code &&
+    [
+      'USER_REVISION_CONFLICT',
+      'AUTHORIZATION_CHANGED',
+      'COMMIT_UNKNOWN',
+      'PASSWORD_REUSED',
+      'PASSWORD_CHANGE_FAILED',
+      'PAYLOAD_TOO_LARGE',
+    ].includes(code)
+  )
+    return pair[locale.value === 'zh-CN' ? 'zh' : 'en']
   if (locale.value !== 'zh-CN' || !pair) return raw
   const generic = /VALIDATION|INVALID_ARGUMENT|PASSWORD_INVALID|CONFLICT/.test(code ?? '')
   return generic && raw && raw.toLowerCase() !== pair.en.toLowerCase()

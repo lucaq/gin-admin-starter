@@ -42,10 +42,7 @@ const form = reactive<LoginForm>({
 
 const rules = computed<FormRules<LoginForm>>(() => ({
   username: [{ required: true, message: t('请输入用户名'), trigger: 'blur' }],
-  password: [
-    { required: true, message: t('请输入密码'), trigger: 'blur' },
-    { min: 8, message: t('密码不能少于 8 位'), trigger: 'blur' },
-  ],
+  password: [{ required: true, message: t('请输入密码'), trigger: 'blur' }],
   captchaAnswer: [
     { required: true, message: t('请输入计算结果'), trigger: 'blur' },
     { pattern: /^\d{1,3}$/, message: t('请输入 0–81 的数字结果'), trigger: 'blur' },

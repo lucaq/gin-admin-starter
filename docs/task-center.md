@@ -2,12 +2,28 @@
 
 Both admin clients use `/api/admin/v1/tasks`. See [Getting started](getting-started.md), the [Worker guide](worker.md) and the [Admin OpenAPI contract](../gin-admin-api/api/openapi/admin.yaml). Opening this menu never starts a Worker. There are no member endpoints.
 
+## Pages, endpoints and permissions
+
+Both admin clients use the same page paths. Read endpoints below are relative to `/api/admin/v1/tasks`. Staff positions keep their separate `job:*` permissions.
+
+| Page | UI path | Read endpoint | Read permission |
+| --- | --- | --- | --- |
+| Overview | `/tasks/overview` | `GET /overview` | `task:overview` |
+| Async tasks | `/tasks/async` | `GET /jobs` | `task:list` |
+| Scheduled tasks | `/tasks/schedules` | `GET /schedules` | `task:schedule:list` |
+| Execution history | `/tasks/executions` | `GET /executions` | `task:execution:list` |
+| Transactional events | `/tasks/events` | `GET /events` | `task:event:list` |
+| Workers | `/tasks/workers` | `GET /workers` | `task:worker:list` |
+| Runtime settings | `/tasks/settings` | `GET /limits` | `task:limit:list` |
+
+Task details and management history require `task:detail` and `task:action:list` respectively. Task commands use `task:retry`, `task:cancel` and `task:reconcile`. Schedule controls use `task:schedule:status` and `task:schedule:trigger`. Redelivery and limit changes use `task:event:redeliver` and `task:limit:edit`. Commands also require the relevant read permission and business policy.
+
 ## Try it locally
 
 1. Migrate an isolated environment with `make migrate-up` and sign in as the initial administrator. History is read-only by default.
 2. Enable `JOBS_ENABLED`, `WORKER_EXAMPLES_ENABLED`, `SCHEDULER_ENABLED` and `TASK_CENTER_WRITES` locally. Match `SCHEDULER_TIMEZONE` across API and Workers. Restart the API and the selected client, then start the examples with `make worker-up REPLICAS=2`. Leave examples disabled in production.
 3. Check Workers for formats, heartbeat and role. Open Scheduled tasks, inspect the next five times for `example.minute` and choose Run now. Enter a reason without sensitive information and confirm the impact. The optional scoped plan needs the `example:reports` capability.
-4. Follow the operation from trigger history to Async tasks, Execution history and Events. Verify one successful report and one receipt per consumer. Inspect Runtime settings. The initial shared job budget is 8. Each Worker defaults to two execution slots shared with events.
+4. Follow the operation from trigger history to Async tasks, Execution history and Transactional events. Verify one successful report and one receipt per consumer. Inspect Runtime settings. The initial shared job budget is 8. Each Worker defaults to two execution slots shared with events.
 5. Restore limits and flags and stop the examples. Configuration flags take effect on restart. History and authorized recovery of previously committed commands remain available with writes off.
 
 ## Operations

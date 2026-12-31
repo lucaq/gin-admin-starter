@@ -15,6 +15,14 @@ English · [简体中文](README.zh-CN.md)
 - **Five data scopes:** all, own department, department and descendants, self, and selected departments. Applicable backend operations enforce the authorized data scope.
 - **Account security:** one-time administrator login CAPTCHA, failed-login lockout, mandatory initial/reset password changes, and login and operation auditing.
 
+### Background jobs, distributed scheduling and task center
+
+- **Durable jobs** can commit with business data in one MySQL transaction. A Redis Stream wakes a separate Worker after commit. The queue supports idempotent submission, delays, retries, timeouts, lease takeover, transactional events and consumer receipts.
+- **Distributed schedules** support five-field Cron and fixed intervals. Trigger once globally, run on each instance or target a capability scope. Workers handle leader election, failover and missed runs.
+- **[Task center](docs/task-center.md)** gives both React and Vue users an overview, async jobs, schedules, execution history, events, Worker status and runtime settings. Authorized operators can retry jobs, reconcile external outcomes, toggle schedules, redeliver to one consumer and adjust concurrency. Writes are off by default and audited when enabled.
+
+Start with the [Worker guide](docs/worker.md) and [registration examples](gin-admin-api/internal/bootstrap/tasks.go). The API and Worker share one Go module and deploy independently.
+
 ### Authentication and multi-client API
 
 - **Separate identities:** administrator and application-member accounts have independent authentication contexts, JWT signing keys and audiences; tokens cannot be used across the two API boundaries.
@@ -52,7 +60,7 @@ flowchart TB
         AppAPI["/api/app/v1"]
         AdminAuth["Admin authentication + Casbin RBAC"]
         MemberAuth["Member authentication + session validation"]
-        System["Management modules"]
+        System["Administration and task center"]
         Business["Your business modules (extend)"]
         AdminAPI --> AdminAuth --> System
         AppAPI --> MemberAuth --> Business
@@ -63,6 +71,9 @@ flowchart TB
     System --> DB[("MySQL")]
     Business --> DB
     AdminAuth --> Cache[("Redis")]
+    Worker["Separate Worker · handlers and scheduling"]
+    Worker -->|Claim jobs and record results| DB
+    Worker -->|Wait for notifications and elect a leader| Cache
     MemberAuth --> Cache
     AdminAuth --> DB
     MemberAuth --> DB
@@ -133,11 +144,23 @@ make help
 
 The selected frontend starts alongside the API. Selecting one frontend does not stop another that is already running.
 
+### Try the task center
+
+Normal startup leaves the Worker off. On an initialized, disposable local installation, start the example Worker and its once-per-minute report. Replace `WEB=both` with your selected frontend if needed.
+
+```sh
+WORKER_EXAMPLES_ENABLED=true SCHEDULER_ENABLED=true TASK_CENTER_WRITES=false make up WEB=both WORKER=1
+```
+
+Sign in as a super administrator and open **Task center → Scheduled tasks**. Wait for the first run of `example.minute`, then follow the operation ID in its trigger history to the job and two consumer receipts. This command keeps the task center read-only. See [write controls and permissions](docs/task-center.md) to try **Run now**.
+
+Keep examples off in production. When the job finishes, stop the example Worker with `make worker-down` and repeat your usual `make up` command with the selected frontend to restore normal settings.
+
 ## Project layout
 
 ```text
 gin-admin-starter/
-├── gin-admin-api/      # HTTP API, domain modules, migrations, OpenAPI
+├── gin-admin-api/      # HTTP API, independent Worker, domain modules, migrations, OpenAPI
 ├── react-admin-web/    # React management UI
 ├── vue-admin-web/      # Vue management UI
 ├── docs/               # Public guides and screenshots
@@ -163,6 +186,7 @@ For native development, use Go 1.26.12 or newer, a supported Node.js version (22
 ```sh
 make test-env                    # configuration generation and upgrade tests (Python 3)
 make check WEB=both              # Go format/vet/tests/build, both UI tests/builds
+make test-worker                 # non-root user, local MySQL server/client and redis-server
 make -C gin-admin-api schema-review
 ```
 

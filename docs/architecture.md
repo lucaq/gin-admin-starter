@@ -1,6 +1,6 @@
 # Architecture
 
-Gin Admin Starter is a modular monolith: one Go API, two interchangeable admin frontends, and a separate identity realm for future customer-facing applications. React and Vue consume the same administrative API. They are alternatives, not independent backends.
+Gin Admin Starter has one Go module with two independently deployable processes, the Gin API and an optional Worker. React and Vue consume the same admin API. Customer applications use a separate identity realm.
 
 ## System overview
 
@@ -13,15 +13,19 @@ flowchart LR
         Admin --> AdminAuth["Admin authentication"]
         AdminAuth --> RBAC["Action permissions + data scope"]
         RBAC --> System["System module"]
+        RBAC --> Center["Task center"]
         App --> Member["Member identity module"]
         Member --> Business["Future domain modules"]
         System --> Repo["Repositories / GORM"]
+        Center --> Repo
         Member --> Repo
         Business --> Repo
         RBAC --> Authz["In-process Casbin enforcer"]
     end
     Repo --> MySQL[("MySQL")]
     AdminAuth --> Redis[("Redis")]
+    Worker["Worker and scheduler"] -->|Claim jobs and persist outcomes| MySQL
+    Worker -->|Stream notifications and election| Redis
     Member --> Redis
     System -. rebuild policy projection .-> Authz
 ```
@@ -30,13 +34,22 @@ The shared HTTP router installs request IDs, recovery, access logging, trusted-p
 
 | Boundary | Identity | What is included |
 | --- | --- | --- |
-| [Admin API](../gin-admin-api/api/openapi/admin.yaml) | Back-office employee | Login, profile/security, users, departments/jobs, roles, menu/action permissions, dictionaries, online sessions and operation logs |
+| [Admin API](../gin-admin-api/api/openapi/admin.yaml) | Back-office employee | Login, profile/security, users, departments, staff positions, roles, menu/action permissions, dictionaries, task center, online sessions and operation logs |
 | [App API](../gin-admin-api/api/openapi/app.yaml) | Customer/member | Login, token refresh, current identity, logout; account creation and status transitions through trusted server-side code |
 | Customer UI | Not supplied | Build your own web, iOS, Android or mini-program client against the App API |
 
 There is no public member registration endpoint or member-management admin screen in the starter. Admin and member accounts are independent; one realm's access token is not accepted by the other. Admin API summaries return raw names and stable identity codes (including department codes). The browser translates only known built-in display labels according to the selected locale; this does not modify stored values or permission decisions. See [Localization](i18n.md).
 
 Start tracing the application from [bootstrap](../gin-admin-api/internal/bootstrap/app.go), the [shared router](../gin-admin-api/internal/transport/http/router.go), and the two route registrars: [admin](../gin-admin-api/internal/transport/http/admin/routes.go) and [app](../gin-admin-api/internal/transport/http/app/routes.go).
+
+## Background work and the task center
+
+1. **Submit.** A domain service can commit its changes together with a job or transactional event in MySQL. After commit a Redis Stream notification wakes waiting Workers. If a notification is lost, Workers check MySQL every 30 seconds by default. During Redis outages they poll more frequently and resume blocking reads on recovery.
+2. **Execute.** [Worker processes](../gin-admin-api/internal/bootstrap/worker.go) claim jobs using row locks, renew leases and check ownership and generation before committing results. Handlers must tolerate repeat execution. Event consumers commit local effects and receipts together.
+3. **Schedule.** The [scheduler](../gin-admin-api/internal/platform/scheduler/) uses Redis election and MySQL session locks for global plans, with MySQL fallback. Reliable plans commit the trigger, job and cursor together. Short local callbacks remain read-only in the admin UI.
+4. **Operate.** The [task center](task-center.md) exposes admin-only reads and authorized commands under `/api/admin/v1/tasks`. Commands validate the current revision and save the management record with the change. After an uncertain response, recover the command with its original idempotency key.
+
+Use the [Worker guide](worker.md) for submission and recovery. Register the Worker handler in `registerTasks` and its permitted admin actions in `configureCenter` in [bootstrap/tasks.go](../gin-admin-api/internal/bootstrap/tasks.go). The API never runs Worker handlers.
 
 ## Authorization and data scope
 
@@ -116,6 +129,8 @@ gin-admin-api/internal/
   modules/
     system/                 # Existing back-office features
     member/                 # Existing member identity
+    jobs/                   # Durable queue, leases, transactional events and receipts
+    taskcenter/             # Admin queries, scoped commands and management records
     product/                # Example only: not included
       model/
       repository/

@@ -2,7 +2,7 @@
 
 Gin 后端 API 模板，包含后台认证、一次性算术图片验证码、会话、用户、角色、菜单/按钮权限、五种角色数据范围、部门、岗位、字典、动态菜单和操作日志，并包含独立的前台会员认证。
 
-后台处理见[异步任务和调度](../docs/worker.zh-CN.md)。API 和 Worker 共用本模块，分开启动。
+API 和 Worker 共用本模块，分开启动。按[异步任务和调度指南](../docs/worker.zh-CN.md)接入队列、事务事件和定时计划。处理器与管理策略的注册入口在 [bootstrap/tasks.go](internal/bootstrap/tasks.go)。[后台任务中心](../docs/task-center.zh-CN.md)通过 `/api/admin/v1/tasks` 提供查询和受控操作，默认只读。
 
 完整的模板初始化、首次启动、配置和联调步骤统一放在[中文使用指南](../docs/getting-started.zh-CN.md)。模块与前后台边界见 [`docs/backend-architecture.md`](./docs/backend-architecture.md)。
 

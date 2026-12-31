@@ -8,6 +8,10 @@ Vue 3 后台管理前端模板。Node.js 22.22.2+（22.x）或 24.15.0+（24.x�
 
 已连接 `gin-admin-api` 的真实登录、算术图片验证码、会话、用户、角色、菜单/按钮权限、部门、岗位、字典和审计接口，不提供运行时 Mock 模式。验证码可点击刷新，登录失败后会自动换一张；没有有效验证码时不能提交登录。用户、角色和部门页面会显示后端按角色层级与数据范围计算的可操作结果。字段适配位于 `src/api/admin.ts`，动态页面白名单位于 `src/router/dynamic.ts`。参考项目及许可说明见 [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)。
 
+## 任务中心
+
+[任务中心](../docs/task-center.zh-CN.md)的七个页面共用 [TaskCenter.vue](src/tasks/TaskCenter.vue)。[model.ts](src/tasks/model.ts) 处理 `/api/admin/v1/tasks` 请求、刷新与原命令查回。管理写入默认关闭，示例数据由[独立 Worker](../docs/worker.zh-CN.md)产生。
+
 ## 本地运行（无需启动另一套前端）
 
 Node.js 22.22.2+（22.x）、24.15.0+（24.x）或 26+；按 package.json 的 packageManager 使用 pnpm 11.16.0。

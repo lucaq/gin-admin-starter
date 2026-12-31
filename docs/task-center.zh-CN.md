@@ -2,6 +2,22 @@
 
 React 和 Vue 共用 `/api/admin/v1/tasks`。从一级菜单“任务中心”进入。使用前阅读[启动指南](getting-started.zh-CN.md)和[Worker 手册](worker.zh-CN.md)。任务中心不启动 Worker，也不向会员开放。
 
+## 页面、接口与权限
+
+两套管理端的页面均在 `/tasks` 下。下表的读取接口相对于 `/api/admin/v1/tasks`，完整契约见[后台 OpenAPI](../gin-admin-api/api/openapi/admin.yaml)。岗位管理仍使用 `job:*` 权限。
+
+| 页面 | 页面路径 | 读取接口 | 查看权限 |
+| --- | --- | --- | --- |
+| 任务概览 | `/tasks/overview` | `GET /overview` | `task:overview` |
+| 异步任务 | `/tasks/async` | `GET /jobs` | `task:list` |
+| 定时任务 | `/tasks/schedules` | `GET /schedules` | `task:schedule:list` |
+| 执行记录 | `/tasks/executions` | `GET /executions` | `task:execution:list` |
+| 事务事件 | `/tasks/events` | `GET /events` | `task:event:list` |
+| Worker 实例 | `/tasks/workers` | `GET /workers` | `task:worker:list` |
+| 运行配置 | `/tasks/settings` | `GET /limits` | `task:limit:list` |
+
+任务详情与管理记录另需 `task:detail` 和 `task:action:list`。重试、取消、原单核对分别使用 `task:retry`、`task:cancel`、`task:reconcile`。计划启停和立即执行分别使用 `task:schedule:status`、`task:schedule:trigger`。重投和限额修改分别使用 `task:event:redeliver`、`task:limit:edit`。动作权限还需配合对应的查看权限和业务策略。
+
 ## 本地试用
 
 1. 在隔离环境执行 `make migrate-up`。使用已初始化的超级管理员登录。默认只读，没有历史时列表为空。

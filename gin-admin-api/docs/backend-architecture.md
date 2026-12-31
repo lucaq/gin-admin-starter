@@ -24,6 +24,8 @@ Admin Token 的 audience 默认为 `gin-admin-api-admin`，Redis 会话位于项
 internal/modules/
 ├── system/               # 后台员工、角色、权限、组织、字典和审计
 ├── member/               # 前台会员身份与认证
+├── jobs/                 # 异步队列、租约、事务事件与消费回执
+├── taskcenter/           # 后台任务查询、权限复核与管理命令
 ├── product/              # 示例：商品领域
 │   ├── model/
 │   ├── repository/
@@ -39,6 +41,12 @@ internal/modules/
 同一领域可以共享模型、仓储、状态机和事务规则；面向员工与会员的 Handler、DTO
 和应用用例应分别实现。前台只能按 Member Principal 检查资源归属，后台只能按
 Admin Principal 和 RBAC/数据范围检查管理权限。
+
+## 后台任务的接入边界
+
+- **业务模块**负责业务授权、幂等键和结果核对。单任务用 `Queue.Submit`，需与业务数据原子提交时使用 `Queue.Transaction`，在同一事务受理并入队。参考[任务提交示例](../../docs/worker.zh-CN.md)。
+- **Worker** 从 [cmd/worker](../cmd/worker/) 启动，在 [registerTasks](../internal/bootstrap/tasks.go) 注册处理器、消费者和定时计划。分布式调度由 [platform/scheduler](../internal/platform/scheduler/) 负责。
+- **任务中心**通过 Admin 路由 `/api/admin/v1/tasks` 提供管理能力。用同一文件的 `configureCenter` 声明可管理的操作，普通角色还需通过 `Center.Scopes` 映射业务范围。详见[管理权限与升级说明](../../docs/task-center.zh-CN.md)。
 
 ## 新模块的接入规则
 

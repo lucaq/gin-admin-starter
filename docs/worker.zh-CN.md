@@ -2,7 +2,7 @@
 
 [English](worker.md) · [环境准备](getting-started.zh-CN.md) · [处理器与调度示例](../gin-admin-api/internal/bootstrap/tasks.go)
 
-API 负责提交，Worker 独立执行。两者使用同一 MySQL 写库、Redis DB 和应用专属的 Redis 前缀。常规启动默认不开 Worker。现有管理端与会员接口不受影响。
+API 负责提交，Worker 独立执行。两者使用同一 MySQL 写库、Redis DB 和应用专属的 Redis 前缀。常规启动默认不开 Worker。在[任务中心](task-center.zh-CN.md)可查看任务、计划、回执和实例状态。
 
 ## 本地试用
 
@@ -87,6 +87,7 @@ w.Handle("report.generate", 1, func(ctx context.Context, j jobs.Work) jobs.Outco
 | 配置 | 默认值 | 用途 |
 | --- | --- | --- |
 | JOBS_ENABLED / SCHEDULER_ENABLED / WORKER_EXAMPLES_ENABLED | false | 队列、定时、示例开关 |
+| TASK_CENTER_WRITES | false | API 管理写入开关。还需启用 JOBS_ENABLED，并满足相应权限与业务策略 |
 | WORKER_CONCURRENCY | 2 | 每实例执行槽，任务与事件共用 |
 | WORKER_IDLE_INTERVAL / WORKER_POLL_INTERVAL | 30s / 500ms | 空闲补查上限及故障轮询 |
 | WORKER_LEASE_TTL / WORKER_TASK_TIMEOUT | 30s / 5m | 执行租约及单次处理超时，每三分之一租期续约 |

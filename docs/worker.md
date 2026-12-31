@@ -2,7 +2,7 @@
 
 [中文指南](worker.zh-CN.md) · [Setup](getting-started.md) · [Go registration examples](../gin-admin-api/internal/bootstrap/tasks.go)
 
-The API submits work. A separate binary built from the same module runs handlers. Both use the **same MySQL writer, Redis database and application-specific Redis key prefix**. The API never starts a polling loop. The existing admin and member HTTP contracts are unchanged.
+The API submits work. A separate binary built from the same module runs handlers. Both use the **same MySQL writer, Redis database and application-specific Redis key prefix**. The API never starts a polling loop. Use the [task center](task-center.md) to inspect jobs, schedules, receipts and Worker status. Admin writes require both `JOBS_ENABLED=true` and `TASK_CENTER_WRITES=true` on the API, plus the relevant permissions and policies.
 
 ## Try the local example
 

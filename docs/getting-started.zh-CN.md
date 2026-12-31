@@ -4,7 +4,7 @@
 
 除非命令明确切换目录，本文默认在仓库根目录执行。React 和 Vue 管理端任选其一，也能同时使用，两者连接同一后台 API。
 
-异步任务默认关闭，独立启动和示例见 [Worker 使用指南](worker.zh-CN.md)。
+常规启动不会拉起 Worker。按 [Worker 使用指南](worker.zh-CN.md)运行定时报表示例后，用超级管理员登录[任务中心](task-center.zh-CN.md)，可追踪报表任务、消费回执和 Worker 心跳。管理写入默认关闭。
 
 ## 1. Docker Compose 本地开发
 

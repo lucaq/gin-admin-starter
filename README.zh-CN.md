@@ -15,6 +15,14 @@ Gin Admin Starter 是一套基于 Go/Gin 的可复用项目基础，提供完整
 - **五种数据权限范围：** 全部、本部门、本部门及下级、仅本人、自定义部门。适用的后端操作同时校验数据范围。
 - **账号安全：** 管理员一次性登录验证码、失败登录锁定、首次及重置密码强制修改、登录和操作审计。
 
+### 异步任务、分布式调度与任务中心
+
+- **异步任务队列**支持任务与业务数据在同一 MySQL 事务提交。提交后通过 Redis Stream 唤醒独立 Worker，支持幂等受理、延迟执行、失败重试、超时接管、事务事件和消费回执。
+- **分布式定时任务**支持五段 Cron 和固定间隔，可配置全局单实例触发、每实例执行或按能力范围执行。支持自动选主、故障接管和停机补偿。
+- **[任务中心](docs/task-center.zh-CN.md)** 在 React 和 Vue 都提供概览、异步任务、定时任务、执行记录、事务事件、Worker 实例和运行配置。管理员可按授权重试任务、核对外发结果、启停计划、重投指定消费者和调整并发。写操作默认关闭，启用后保留审计记录。
+
+接入业务时，从 [Worker 使用指南](docs/worker.zh-CN.md)和[任务注册示例](gin-admin-api/internal/bootstrap/tasks.go)开始。API 和 Worker 共用一个 Go 工程，可以独立部署。
+
 ### 认证体系与多终端 API
 
 - **前后台账号独立：** 管理员和普通会员使用独立认证上下文、JWT 签名密钥及 audience，两类 Token 不可跨 API 使用。
@@ -52,7 +60,7 @@ flowchart TB
         AppAPI["/api/app/v1"]
         AdminAuth["管理员认证 + Casbin RBAC"]
         MemberAuth["会员认证 + 会话校验"]
-        System["后台管理模块"]
+        System["后台管理与任务中心"]
         Business["业务模块（按需扩展）"]
         AdminAPI --> AdminAuth --> System
         AppAPI --> MemberAuth --> Business
@@ -63,6 +71,9 @@ flowchart TB
     System --> DB[("MySQL")]
     Business --> DB
     AdminAuth --> Cache[("Redis")]
+    Worker["独立 Worker · 任务执行与定时调度"]
+    Worker -->|领取任务、写入结果| DB
+    Worker -->|等待通知、参与选主| Cache
     MemberAuth --> Cache
     AdminAuth --> DB
     MemberAuth --> DB
@@ -133,11 +144,23 @@ make help
 
 所选前端与 API 一同启动。切换选择不会自动停止已经运行的另一套前端。
 
+### 试用任务中心
+
+常规启动不会拉起 Worker。在已初始化的独立本地环境中，运行以下命令启动示例 Worker 和每分钟一次的报表计划。可将 `WEB=both` 换成所选管理端。
+
+```sh
+WORKER_EXAMPLES_ENABLED=true SCHEDULER_ENABLED=true TASK_CENTER_WRITES=false make up WEB=both WORKER=1
+```
+
+用超级管理员登录，打开 **任务中心 → 定时任务**，等待 `example.minute` 首次触发，再用触发历史中的操作编号追踪异步任务和两份消费回执。此命令保持任务中心只读。要试用“立即执行”等操作，参阅[写入开关与权限](docs/task-center.zh-CN.md)。
+
+示例仅用于本地试用。待任务完成后，用 `make worker-down` 停止示例 Worker，再按日常开发命令启动 API 和所选前端，恢复常规配置。
+
 ## 项目结构
 
 ```text
 gin-admin-starter/
-├── gin-admin-api/      # HTTP API、业务模块、迁移、OpenAPI
+├── gin-admin-api/      # HTTP API、独立 Worker、业务模块、迁移、OpenAPI
 ├── react-admin-web/    # React 管理界面
 ├── vue-admin-web/      # Vue 管理界面
 ├── docs/               # 公开指南及界面截图
@@ -163,6 +186,7 @@ gin-admin-starter/
 ```sh
 make test-env                    # 配置生成与升级测试（需 Python 3）
 make check WEB=both              # Go 格式、vet、测试、编译；双端测试构建
+make test-worker                 # 非 root 用户，需本机 MySQL 服务端、客户端和 redis-server
 make -C gin-admin-api schema-review
 ```
 

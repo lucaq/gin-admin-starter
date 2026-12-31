@@ -10,6 +10,7 @@ import (
 	"gin-admin-api/internal/platform/authz"
 	"gorm.io/gorm"
 	"net/url"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -48,6 +49,12 @@ func TestLiveGrantsAndConcurrentBoot(t *testing.T) {
 	page, err = scoped.list("jobs", nil)
 	must(t, err)
 	check(t, page.num("total") == 1, page)
+	must(t, db.Exec("UPDATE admin_roles SET data_scope='SELF' WHERE code='super_admin'").Error)
+	nodes, e := repository.New(db).PermissionNodesForUser(t.Context(), 2, false)
+	must(t, e)
+	for _, code := range service.Permissions(nodes, false) {
+		check(t, code != "task:schedule:list" && code != "task:worker:list" && code != "task:limit:list", code)
+	}
 	must(t, db.Exec("DELETE FROM admin_user_roles WHERE user_id=2").Error)
 	must(t, scoped.authorize())
 	check(t, !scoped.can("list"), "stale grants")
@@ -74,6 +81,11 @@ func TestOverviewBoundaries(t *testing.T) {
 			now = s.now - (24 * time.Hour).Microseconds() - 1
 		}
 		must(t, b.DB.Exec("UPDATE jobs SET status=?,finished_at=?,ready_at=NULL WHERE id=?", status, now, id).Error)
+	}
+	for _, key := range []string{"running", "reconciling", "takeover", "delayed", "review", "ready"} {
+		page, e := s.list("jobs", url.Values{"attention": {key}})
+		must(t, e)
+		check(t, page.num("total") == 1, key, page)
 	}
 	data, err := s.overview(nil)
 	must(t, err)
@@ -148,4 +160,71 @@ func TestLimitsAndPermissions(t *testing.T) {
 	global := detail(t, b, "limits", fmt.Sprintf("%x", hash("")))
 	_, e = issue(b, 1, "limits", global.str("id"), "limit", rand.Text(), row{"reason": "test", "revision": global["revision"], "concurrency": 4, "paused": true})
 	check(t, errors.Is(e, jobs.ErrInvalid), e)
+}
+
+func TestCancelRechecksExternalAndRevocation(t *testing.T) {
+	b := testCenter(t)
+	id, op := task(t, b)
+	cmd := row{"revision": detail(t, b, "operations", op)["revision"], "reason": "cancel"}
+	tx := b.DB.Begin()
+	must(t, tx.Error)
+	defer tx.Rollback()
+	var connection int64
+	must(t, tx.Raw("SELECT CONNECTION_ID()").Scan(&connection).Error)
+	must(t, tx.Exec("UPDATE job_operations SET status=status WHERE id=?", op).Error)
+	enforcer, e := authz.NewMemory()
+	must(t, e)
+	must(t, enforcer.MarkReady())
+	b.Auth = enforcer
+	done := make(chan error, 1)
+	go func() { _, e := issue(b, 2, "operations", op, "cancel", rand.Text(), cmd); done <- e }()
+	// Observe the exact blocker before revoking the actor in another transaction.
+	until := time.Now().Add(5 * time.Second)
+	for {
+		var waiting bool
+		must(t, b.DB.Raw("SELECT EXISTS(SELECT 1 FROM performance_schema.data_lock_waits w JOIN performance_schema.threads x ON x.thread_id=w.blocking_thread_id WHERE x.processlist_id=?)", connection).Scan(&waiting).Error)
+		if waiting {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatal("command never waited on operation")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	must(t, b.DB.Exec("UPDATE admin_users SET is_super_admin=0 WHERE id=2").Error)
+	must(t, tx.Commit().Error)
+	check(t, errors.Is(<-done, denied), "revoked during wait")
+	must(t, b.DB.Exec("UPDATE jobs SET external_id='provider-marker' WHERE id=?", id).Error)
+	p := b.Policies[Key{"report", 1}]
+	p.Validate = func(_ *gorm.DB, _ uint64, w Work, _ string) error {
+		if w.ExternalID != "" {
+			return denied
+		}
+		return nil
+	}
+	b.Policies[Key{"report", 1}] = p
+	r := detail(t, b, "operations", op)
+	check(t, !strings.Contains(fmt.Sprint(r), "provider-marker"), "leaked reference")
+	cmd["revision"] = r["revision"]
+	_, e = issue(b, 1, "operations", op, "cancel", rand.Text(), cmd)
+	check(t, errors.Is(e, denied), e)
+	check(t, detail(t, b, "jobs", id)["status"] == "queued", "wrongly cancelled")
+}
+func TestDeadlineAtRebuild(t *testing.T) {
+	b := testCenter(t)
+	id, op := task(t, b)
+	must(t, b.DB.Exec("UPDATE jobs SET status='reconciling',executions=3,ready_at=NULL WHERE id=?", id).Error)
+	p := b.Policies[Key{"report", 1}]
+	rebuild := p.Rebuild
+	p.Rebuild = func(tx *gorm.DB, w Work) (jobs.Request, jobs.Task, error) {
+		if err := tx.Exec("UPDATE job_operations SET deadline="+clockSQL+"-1 WHERE id=?", op).Error; err != nil {
+			return jobs.Request{}, jobs.Task{}, err
+		}
+		return rebuild(tx, w)
+	}
+	b.Policies[Key{"report", 1}] = p
+	cmd := row{"revision": detail(t, b, "jobs", id)["revision"], "reason": "check", "mode": "relaunch"}
+	_, e := issue(b, 1, "jobs", id, "advance", rand.Text(), cmd)
+	check(t, errors.Is(e, jobs.ErrInvalid), e)
+	check(t, detail(t, b, "jobs", id)["status"] == "reconciling", "deadline ignored")
 }

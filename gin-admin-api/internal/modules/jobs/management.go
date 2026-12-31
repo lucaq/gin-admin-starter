@@ -40,7 +40,7 @@ func CloseExhausted(tx *gorm.DB, id, op string) error {
 	if err := requireTx(tx); err != nil {
 		return err
 	}
-	r := tx.Exec("UPDATE jobs SET status='failed',changed_at="+clock+",finished_at="+clock+" WHERE id=? AND operation_id=? AND external_id IS NULL AND NOT durable AND status='reconciling' AND executions>=3 AND ready_at IS NULL", id, op)
+	r := tx.Exec("UPDATE jobs j JOIN job_operations o ON o.id=j.operation_id SET j.status='failed',j.changed_at="+clock+",j.finished_at="+clock+" WHERE j.id=? AND j.operation_id=? AND j.external_id IS NULL AND NOT j.durable AND j.status='reconciling' AND j.executions>=3 AND j.ready_at IS NULL AND o.finished_at IS NULL AND (o.deadline IS NULL OR o.deadline>"+clock+")", id, op)
 	if r.Error != nil {
 		return r.Error
 	}

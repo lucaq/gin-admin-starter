@@ -110,7 +110,7 @@ func configureCenter(b *taskcenter.Center, c config.Config) error {
 	if err != nil {
 		return err
 	}
-	b.Manual = map[string]bool{"example.minute": true, "example.scoped": true}
+	b.Manual = map[taskcenter.PlanKey]bool{{Name: "example.minute", Scope: "global"}: true, {Name: "example.scoped", Scope: "cap:example:reports"}: true}
 	b.Policies = map[taskcenter.Key]taskcenter.Policy{
 		{Kind: reportKind, Format: 1}: {
 			NameZH: "示例报告", NameEN: "Example report", Advance: true, Cancel: true, CloseExhausted: true,

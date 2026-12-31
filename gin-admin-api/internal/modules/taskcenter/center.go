@@ -49,6 +49,7 @@ type Consumer struct {
 	Key
 	Name string
 }
+type PlanKey struct{ Name, Scope string }
 type Center struct {
 	DB                 *gorm.DB
 	Auth               *authz.Enforcer
@@ -57,7 +58,7 @@ type Center struct {
 	Plans              *scheduler.Registry
 	Policies           map[Key]Policy
 	Consumers          map[Consumer]bool
-	Manual             map[string]bool
+	Manual             map[PlanKey]bool
 	Scopes             func(*gorm.DB, uint64) ([]Scope, error)
 }
 
@@ -74,6 +75,9 @@ type session struct {
 	*Center
 	db          *gorm.DB
 	uid         uint64
+	sessionID   string
+	authVersion uint64
+	guard       bool
 	super       bool
 	permissions map[string]bool
 	global      map[string]bool
@@ -101,7 +105,21 @@ func (s *session) scope() (string, []any) {
 // a stale replica from retaining access after revocation on another API.
 func (s *session) authorize() error {
 	var u struct{ IsSuperAdmin bool }
-	r := s.db.Raw("SELECT is_super_admin FROM admin_users WHERE id=? AND status='ACTIVE' AND deleted_at IS NULL AND NOT must_change_password", s.uid).Scan(&u)
+	s.scopes = nil
+	if s.Auth != nil && !s.Auth.Ready() {
+		return denied
+	}
+	sqlText := "SELECT u.is_super_admin FROM admin_users u JOIN admin_departments d ON d.id=u.primary_department_id WHERE d.status='ENABLED' AND u.id=? AND u.status='ACTIVE' AND u.deleted_at IS NULL AND NOT u.must_change_password"
+	args := []any{s.uid}
+	suffix := ""
+	if s.guard {
+		suffix = " FOR SHARE"
+	}
+	if s.sessionID != "" {
+		sqlText += " AND u.auth_version=? AND EXISTS(SELECT 1 FROM admin_sessions a WHERE a.id=? AND a.user_id=u.id AND a.auth_version=u.auth_version AND a.revoked_at IS NULL AND a.expires_at>UTC_TIMESTAMP(6)" + suffix + ")"
+		args = append(args, s.authVersion, s.sessionID)
+	}
+	r := s.db.Raw(sqlText+suffix, args...).Scan(&u)
 	if r.Error != nil {
 		return r.Error
 	}
@@ -115,7 +133,7 @@ func (s *session) authorize() error {
 	var grants []struct{ Code, Scope string }
 	if err := s.db.Raw(`SELECT p.permission_code code,r.data_scope scope FROM admin_user_roles u JOIN admin_roles r ON r.id=u.role_id
  JOIN admin_role_permissions a ON a.role_id=r.id JOIN admin_permission_nodes p ON p.id=a.permission_node_id
- WHERE u.user_id=? AND r.status='ENABLED' AND p.status='ENABLED' AND p.permission_code LIKE 'task:%'`, s.uid).Scan(&grants).Error; err != nil {
+ WHERE u.user_id=? AND r.status='ENABLED' AND p.status='ENABLED' AND p.permission_code LIKE 'task:%'`+suffix, s.uid).Scan(&grants).Error; err != nil {
 		return err
 	}
 	s.permissions = map[string]bool{}
@@ -188,7 +206,7 @@ func (b *Center) handle(resource, op string) gin.HandlerFunc {
 			reject(c, denied)
 			return
 		}
-		s := session{Center: b, uid: p.User.ID, db: b.DB.WithContext(c.Request.Context())}
+		s := session{Center: b, uid: p.User.ID, sessionID: p.SessionID, authVersion: p.User.AuthVersion, db: b.DB.WithContext(c.Request.Context())}
 		id := c.Param("id")
 		if len(id) > 96 {
 			reject(c, invalid)

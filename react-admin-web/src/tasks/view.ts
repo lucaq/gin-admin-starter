@@ -42,10 +42,17 @@ export function view(
       navigate("jobs", {
         attention: k === "external_pending" ? "external" : k,
       });
-    else if (["running", "retrying", "reconciling"].includes(k))
-      navigate("jobs", { status: k });
+    else if (k === "retrying") navigate("jobs", { status: k });
     else if (
-      ["ready", "delayed", "takeover", "overdue", "unknown_time"].includes(k)
+      [
+        "running",
+        "reconciling",
+        "ready",
+        "delayed",
+        "takeover",
+        "overdue",
+        "unknown_time",
+      ].includes(k)
     )
       navigate("jobs", { attention: k });
   };

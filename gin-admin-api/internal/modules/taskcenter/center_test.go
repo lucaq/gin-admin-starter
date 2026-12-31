@@ -201,12 +201,21 @@ func TestManualPlan(t *testing.T) {
 	var err error
 	b.Plans, err = scheduler.Catalog(time.UTC, []scheduler.Task{def})
 	must(t, err)
-	b.Manual = map[string]bool{"minute": true}
+	b.Manual = map[PlanKey]bool{{"minute", "global"}: true}
 	bts, _ := json.Marshal([]any{def, "UTC", false})
 	must(t, b.DB.Exec("INSERT INTO scheduled_tasks(name,scope_key,definition_hash,schedule_spec,timezone,misfire,next_at) VALUES('minute','global',?,'* * * * *','UTC','once',"+clockSQL+"+60000000)", hash(string(bts))).Error)
 	plans, err := actor(b, 1).list("schedules", nil)
 	must(t, err)
 	id := plans["items"].([]row)[0].str("id")
+	delete(b.Manual, PlanKey{"minute", "global"})
+	b.Manual[PlanKey{"minute", "other"}] = true
+	check(t, len(detail(t, b, "schedules", id)["available_actions"].([]string)) == 1, "unexpected manual permission")
+	b.Manual[PlanKey{"minute", "global"}] = true
+	policy := b.Policies[Key{"report", 1}]
+	delete(b.Policies, Key{"report", 1})
+	b.Policies[Key{"report", 2}] = policy
+	check(t, len(detail(t, b, "schedules", id)["available_actions"].([]string)) == 0, "wrong format")
+	b.Policies[Key{"report", 1}] = policy
 	plan := detail(t, b, "schedules", id)
 	cmd := row{"reason": "test", "revision": plan["revision"]}
 	_, err = issue(b, 1, "schedules", id, "trigger", rand.Text(), cmd)

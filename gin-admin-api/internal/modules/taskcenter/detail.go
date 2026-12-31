@@ -91,7 +91,7 @@ func (s *session) detail(res, id string, lock bool) (row, error) {
 			r["matching_workers"] = n
 		}
 	case "operations":
-		children, e := s.rows("SELECT "+jobFields+" FROM jobs j JOIN job_operations o ON o.id=j.operation_id WHERE o.id=? ORDER BY j.id"+suffix, id)
+		children, e := s.rows("SELECT "+jobFields+",j.external_id _external FROM jobs j JOIN job_operations o ON o.id=j.operation_id WHERE o.id=? ORDER BY j.id"+suffix, id)
 		if e != nil {
 			return nil, e
 		}
@@ -101,7 +101,7 @@ func (s *session) detail(res, id string, lock bool) (row, error) {
 		for _, child := range children {
 			status := child.str("status")
 			impact[status] = impact.num(status) + 1
-			versions = append(versions, []any{child["id"], status, child["generation"], child["external_pending"], child["_version"]})
+			versions = append(versions, []any{child["id"], status, child["generation"], child["_external"], child["kind"], child["format"], child["_target"], child["_version"]})
 			switch status {
 			case "queued", "retrying", "running", "reconciling":
 				impact["affected"] = impact.num("affected") + 1
@@ -122,10 +122,11 @@ func (s *session) detail(res, id string, lock bool) (row, error) {
 		allow("cancel", ok && impact.num("affected") > 0)
 	case "schedules":
 		r["revision"] = digest(r)
-		s.schedule(r)
-		on := s.Scheduling && r.yes("registered") && !r.yes("conflicted")
+		plan := s.schedule(r)
+		_, compatible := s.Policies[Key{plan.JobKind, plan.Format}]
+		on := compatible && s.Scheduling && r.yes("registered") && !r.yes("conflicted")
 		allow("status", on)
-		allow("trigger", on && r.yes("enabled") && s.Manual[r.str("name")] && s.known(r.str("kind")))
+		allow("trigger", on && r.yes("enabled") && s.Manual[PlanKey{plan.Name, r.str("scope")}])
 	case "events":
 		deliveries, e := s.rows(`SELECT d.consumer,d.attempts,d.ready_at,d.reason _reason,r.processed_at FROM event_deliveries d LEFT JOIN event_receipts r USING(event_id,consumer) WHERE d.event_id=? ORDER BY d.consumer`+suffix, id)
 		if e != nil {

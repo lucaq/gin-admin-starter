@@ -134,10 +134,26 @@ func (s *session) command(c *gin.Context, res, id, op string) (row, error) {
 			return conflict
 		}
 		if record.str("id") != uid {
+			s.guard = true
+			if err := s.authorize(); err != nil {
+				return err
+			}
 			result, err = s.replay(record)
 			return err
 		}
 		if !s.Writes {
+			return denied
+		}
+		// A command may have waited behind an earlier intent or a Worker.
+		// Lock the target first, then pin live grants and re-read its current scope.
+		if _, err := s.detail(res, id, true); err != nil {
+			return err
+		}
+		s.guard = true
+		if err := s.authorize(); err != nil {
+			return err
+		}
+		if !s.allowed(res, op) {
 			return denied
 		}
 		target, err := s.detail(res, id, true)

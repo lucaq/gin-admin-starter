@@ -229,7 +229,8 @@ func (r *Repository) PermissionNodesForUser(ctx context.Context, userID uint64, 
 			Joins("JOIN admin_role_permissions rp ON rp.permission_node_id = p.id").
 			Joins("JOIN admin_roles r ON r.id = rp.role_id AND r.status = ?", model.StatusEnabled).
 			Joins("JOIN admin_user_roles ur ON ur.role_id = r.id").
-			Where("ur.user_id = ?", userID)
+			Where("ur.user_id = ?", userID).
+			Where("(p.permission_code IS NULL OR p.permission_code NOT IN ? OR r.data_scope='ALL')", []string{"task:schedule:list", "task:schedule:status", "task:schedule:trigger", "task:worker:list", "task:limit:list", "task:limit:edit"})
 	}
 	if err := query.Order("p.sort, p.id").Find(&nodes).Error; err != nil {
 		return nil, err

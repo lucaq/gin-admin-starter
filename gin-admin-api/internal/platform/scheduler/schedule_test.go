@@ -44,6 +44,10 @@ func TestCalendar(t *testing.T) {
 		}
 		for _, p := range r.plans {
 			next := p.next(start)
+			_, preview, valid := r.Preview(task.Name, p.scope, p.hash[:], start, time.Time{})
+			if !valid || len(preview) != 5 || !preview[0].Equal(next) {
+				t.Fatal("preview", v, preview)
+			}
 			if next.Format("2006-01-02T15:04Z") != v.want {
 				t.Error(v, next)
 			}
@@ -133,6 +137,9 @@ func TestPersistentPlans(t *testing.T) {
 		check(err)
 	}
 	count("SELECT COUNT(*) FROM scheduled_task_runs WHERE name='local' AND status='succeeded'", 3)
+	check(db.Exec("UPDATE scheduled_tasks SET mode=NULL,job_kind=NULL,capability=NULL,enabled=0,next_at=NULL WHERE scope_key='local:one'").Error)
+	check(r.plans["local\x00local:one"].reconcile(db, time.Now()))
+	count("SELECT COUNT(*) FROM scheduled_tasks WHERE scope_key='local:one' AND mode='instance' AND job_kind='' AND capability='' AND NOT enabled AND next_at IS NULL", 1)
 	if err := r.Register(Task{Name: "unknown", Mode: Capability, Capability: "store:b", Schedule: Every(time.Minute), Misfire: CatchUp, JobKind: "unknown"}); err == nil {
 		t.Fatal("registered with missing capability")
 	}

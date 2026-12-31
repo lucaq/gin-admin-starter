@@ -143,6 +143,10 @@ func (s *session) list(res string, v url.Values) (row, error) {
 			q.add("j.status IN ?", strings.Split(val, ","))
 		}
 		switch v.Get("attention") {
+		case "running":
+			q.add("j.status='running' AND j.ready_at>?", s.now)
+		case "reconciling":
+			q.add("j.status='reconciling' AND j.ready_at IS NOT NULL")
 		case "ready":
 			q.add("j.status='queued' AND j.ready_at<=? AND (o.deadline IS NULL OR o.deadline>?)", s.now, s.now)
 		case "delayed":

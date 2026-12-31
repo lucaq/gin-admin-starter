@@ -13,6 +13,7 @@ vi.mock("@/utils/storage", () => ({
   }),
   onSessionChange: vi.fn(),
 }));
+import { ApiError } from "@/utils/request";
 import { TaskModel, value } from "./model";
 describe("Task center", () => {
   beforeEach(() => {
@@ -73,6 +74,76 @@ describe("Task center", () => {
     );
     expect(request.mock.calls[1][0].url).toBe("/tasks/actions/lookup");
     expect(again.state.pending).toBeUndefined();
+  });
+  it("keeps event queries within the selected operation", async () => {
+    const m = new TaskModel("schedules", () => true);
+    for (const id of ["op_A", "op_B"]) {
+      request
+        .mockResolvedValueOnce({ id })
+        .mockResolvedValueOnce({ items: [] });
+      await m.open("operations", id, "events");
+      expect(request.mock.calls.at(-1)?.[0].params.operation_id).toBe(id);
+    }
+    request.mockResolvedValueOnce({ id: "bad" });
+    await m.open("jobs", "bad", "events");
+    expect(request).toHaveBeenCalledTimes(5);
+  });
+  it("retains uncertain commands on unrelated read denials", async () => {
+    const m = new TaskModel("schedules", () => true);
+    const row = { id: "plan", revision: "v" };
+    m.update({
+      drawer: {
+        res: "schedules",
+        id: "plan",
+        row,
+        tab: "details",
+        page: 1,
+        extra: {},
+      },
+    });
+    m.prepare("trigger", row, "QA");
+    await m.submit();
+    request.mockRejectedValueOnce(new Error("connection lost"));
+    await m.submit();
+    const key = m.state.pending?.key;
+    expect(key).toBeTruthy();
+    m.fail(Object.assign(new ApiError("denied"), { status: 403 }));
+    expect(new TaskModel("jobs", () => true).state.pending?.key).toBe(key);
+  });
+  it("retains intended settings and resets confirmation after a conflict", async () => {
+    const m = new TaskModel("limits", () => true);
+    const row = { id: "type", revision: "v", concurrency: 8 };
+    m.update({
+      drawer: {
+        res: "limits",
+        id: "type",
+        row,
+        tab: "details",
+        page: 1,
+        extra: {},
+      },
+    });
+    m.prepare("limit", row, "QA");
+    m.edit({ paused: true, capacity: 3 });
+    await m.submit();
+    request
+      .mockRejectedValueOnce(
+        Object.assign(new ApiError("conflict"), { status: 409 }),
+      )
+      .mockResolvedValueOnce({
+        ...row,
+        revision: "v2",
+        concurrency: 5,
+        available_actions: ["limit"],
+      });
+    await m.submit();
+    expect(m.state.draft).toMatchObject({
+      reason: "QA",
+      capacity: 3,
+      paused: true,
+      confirm: false,
+      row: { revision: "v2", concurrency: 5 },
+    });
   });
   it("keeps unknowns distinct from zero", () => {
     expect(value({ concurrency: null }, "concurrency", true)).toBe(

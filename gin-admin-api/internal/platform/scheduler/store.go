@@ -49,8 +49,10 @@ func (p *plan) reconcile(tx *gorm.DB, now time.Time) error {
 		return ErrPlan
 	}
 	return tx.Exec(`INSERT INTO scheduled_tasks(name,scope_key,definition_hash,schedule_spec,timezone,misfire,next_at,mode,job_kind,capability)
- VALUES(?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE conflicted=(conflicted OR definition_hash<>?)`,
-		p.Name, p.scope, p.hash[:], p.spec, p.location.String(), p.Misfire, first.UnixMicro(), p.Mode, p.JobKind, p.Capability, p.hash[:]).Error
+ VALUES(?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE conflicted=(conflicted OR definition_hash<>?),
+ mode=IF(conflicted,mode,COALESCE(mode,?)), job_kind=IF(conflicted,job_kind,COALESCE(job_kind,?)),
+ capability=IF(conflicted,capability,COALESCE(capability,?))`,
+		p.Name, p.scope, p.hash[:], p.spec, p.location.String(), p.Misfire, first.UnixMicro(), p.Mode, p.JobKind, p.Capability, p.hash[:], p.Mode, p.JobKind, p.Capability).Error
 }
 
 // SetEnabled is an internal lifecycle operation. Serialize it with triggers

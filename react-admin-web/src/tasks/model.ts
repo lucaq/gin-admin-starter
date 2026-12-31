@@ -24,7 +24,7 @@ export const columns: Record<string, string> = {
   limits: "kind concurrency paused",
   actions: "action operator_id reason committed_at operation_id id",
   deliveries: "consumer status attempts reason ready_at processed_at",
-  runs: "triggered_at source planned_at trigger_reason status execution_status operation_id",
+  runs: "triggered_at source planned_at range_start trigger_reason worker_id operator_id status execution_status operation_id",
   operations: "id status accepted_at finished_at",
   children: "kind id status generation external_pending",
 };
@@ -259,17 +259,19 @@ export class TaskModel {
       window.removeEventListener("online", refresh);
     };
   };
-  fail(e: unknown) {
+  fail(e: unknown, command = false) {
     if (e instanceof ApiError && [401, 403].includes(e.status)) {
       this.controller?.abort();
       this.details?.abort();
-      forget();
+      const clear = command || e.status === 401;
+      if (clear && identity() === this.owner) forget();
+      remembered.delete(this.owner + this.res);
       this.update({
         error: "denied",
         data: {},
         drawer: undefined,
         draft: undefined,
-        pending: undefined,
+        pending: clear ? undefined : this.state.pending,
         loading: false,
       });
       return;
@@ -325,6 +327,12 @@ export class TaskModel {
     try {
       const path = "/tasks/" + res + "/" + encodeURIComponent(id);
       const row = await apiRequest<Row>({ url: path, signal: c.signal });
+      const operation = res === "operations" ? id : row.operation_id;
+      if (
+        (tab === "events" || tab === "operations") &&
+        (!operation || typeof operation !== "string")
+      )
+        throw new Error("Missing operation ID");
       let extra: Row = {};
       if (tab !== "details") {
         const [url, params] =
@@ -335,7 +343,7 @@ export class TaskModel {
               : tab === "actions"
                 ? ["/tasks/actions", { resource: res, target_id: id }]
                 : tab === "events"
-                  ? ["/tasks/events", { operation_id: row.operation_id }]
+                  ? ["/tasks/events", { operation_id: operation }]
                   : [
                       "/tasks/executions",
                       res === "workers" ? { holder: id } : { job_id: id },
@@ -364,6 +372,7 @@ export class TaskModel {
     if (d) this.update({ draft: { ...d, ...p } });
   }
   prepare(op: string, row: Row, reason = "") {
+    this.details?.abort();
     this.update({
       draft: {
         op,
@@ -384,6 +393,7 @@ export class TaskModel {
       !d ||
       !view ||
       this.state.pending ||
+      identity() !== this.owner ||
       this.state.busy ||
       this.state.error ||
       !d.reason.trim()
@@ -439,7 +449,7 @@ export class TaskModel {
           : { url: p.path, data: p.data, method: p.method }),
         headers: { "Idempotency-Key": p.key },
       });
-      if (identity() !== this.owner) return;
+      if (identity() !== this.owner || this.stopped) return;
       if (pending()?.key === p.key) forget();
       this.update({
         pending: undefined,
@@ -449,11 +459,12 @@ export class TaskModel {
       });
       const d = this.state.drawer;
       await this.load();
-      if (d) await this.open(d.res, d.id, d.tab);
+      if (d && this.state.drawer === d && !this.stopped)
+        await this.open(d.res, d.id, d.tab);
     } catch (e) {
       if (identity() !== this.owner) return;
       if (e instanceof ApiError && [401, 403].includes(e.status)) {
-        this.fail(e);
+        this.fail(e, true);
         return;
       }
       if (lookup || !(e instanceof ApiError) || !e.status || e.status >= 500) {
@@ -463,14 +474,19 @@ export class TaskModel {
         });
         return;
       }
-      forget();
+      if (pending()?.key === p.key) forget();
       const draft = this.state.draft,
         view = this.state.drawer;
       this.update({ pending: undefined, draft: undefined });
       if (view && draft) {
         await this.open(view.res, view.id, view.tab);
         const updated = this.state.drawer;
-        if (updated) {
+        if (
+          updated &&
+          updated.res === view.res &&
+          updated.id === view.id &&
+          updated.tab === view.tab
+        ) {
           const r =
             draft.op === "cancel" && view.res === "jobs"
               ? updated.extra
@@ -479,8 +495,19 @@ export class TaskModel {
                     (x) => x.consumer === draft.row.consumer,
                   )
                 : updated.row;
-          if (r && actions(r).includes(draft.op))
+          if (
+            r &&
+            actions(r).includes(draft.op) &&
+            (draft.op !== "status" || r.enabled === draft.row.enabled)
+          ) {
             this.prepare(draft.op, r, draft.reason);
+            if (draft.op === "limit")
+              this.edit({
+                paused: draft.paused,
+                capacity: draft.capacity,
+                inherit: draft.inherit,
+              });
+          }
         }
       }
       this.update({

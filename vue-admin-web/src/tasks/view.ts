@@ -25,7 +25,10 @@ export function view(
   const title = (k: string) => t(k === 'executions' ? 'history' : k)
   const ops = (r: Row) => actions(r).map((op) => ({ op, text: t(verb(op, r)) }))
   const stats = (k: string) =>
-    Object.entries(buckets(data, k)).map(([name, n]) => ({ name, n: n ?? '—' }))
+    Object.entries(buckets(data, k)).map(([name, n]) => ({
+      name,
+      n: n ?? '—',
+    }))
   const drill = (k: string, kind = '') => {
     const range = { from: String(data.from), to: String(data.as_of) }
     if (k === 'events') navigate('events', { status: 'needs_review' })
@@ -34,9 +37,21 @@ export function view(
     else if (['failed', 'succeeded', 'expired', 'cancelled'].includes(k))
       navigate('jobs', { kind, status: k, time: 'finished', ...range })
     else if (['review', 'backlog', 'external_pending'].includes(k))
-      navigate('jobs', { attention: k === 'external_pending' ? 'external' : k })
-    else if (['running', 'retrying', 'reconciling'].includes(k)) navigate('jobs', { status: k })
-    else if (['ready', 'delayed', 'takeover', 'overdue', 'unknown_time'].includes(k))
+      navigate('jobs', {
+        attention: k === 'external_pending' ? 'external' : k,
+      })
+    else if (k === 'retrying') navigate('jobs', { status: k })
+    else if (
+      [
+        'running',
+        'reconciling',
+        'ready',
+        'delayed',
+        'takeover',
+        'overdue',
+        'unknown_time',
+      ].includes(k)
+    )
       navigate('jobs', { attention: k })
   }
   const trends = items(data, 'trend')
@@ -52,7 +67,11 @@ export function view(
   }))
   const ranks = ['executions', 'failures']
     .filter((k) => Array.isArray(data[k]))
-    .map((k) => ({ k, rows: items(data, k), max: Number(items(data, k)[0]?.n || 1) }))
+    .map((k) => ({
+      k,
+      rows: items(data, k),
+      max: Number(items(data, k)[0]?.n || 1),
+    }))
   const target = d?.tab === 'operations' ? d.extra : d?.row || {}
   const section =
     d?.tab === 'operations' || (d?.res === 'operations' && d.tab === 'details')

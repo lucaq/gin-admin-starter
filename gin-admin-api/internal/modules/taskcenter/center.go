@@ -130,6 +130,9 @@ func (s *session) authorize() error {
 		return r.Error
 	}
 	if r.RowsAffected != 1 {
+		if s.sessionID != "" {
+			return repository.ErrActorExpired
+		}
 		return errDenied
 	}
 	if s.guard && s.sessionID != "" {

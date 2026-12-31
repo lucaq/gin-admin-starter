@@ -1,3 +1,4 @@
+import { Modal } from "antd";
 import { t } from "@/i18n";
 import { ApiError } from "@/utils/request";
 import { create } from "zustand";
@@ -65,6 +66,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }),
 
   clearLocal: () => {
+    Modal.destroyAll();
     set({ token: "", user: null, permissions: [], menus: [] });
     useRbacStore.getState().clear();
   },

@@ -1,4 +1,16 @@
 -- +goose Up
+-- Refuse a legacy tree where a disabled ancestor could leave an action
+-- enabled. Fix the source assignments before retrying this migration.
+CREATE TEMPORARY TABLE authz_tree_preflight (
+  invalid_edge TINYINT NOT NULL,
+  CONSTRAINT chk_no_enabled_child_of_disabled_node CHECK (invalid_edge = 0)
+);
+INSERT INTO authz_tree_preflight (invalid_edge)
+SELECT 1 FROM admin_permission_nodes child
+JOIN admin_permission_nodes parent ON child.parent_id = parent.id
+WHERE child.status = 'ENABLED' AND parent.status = 'DISABLED' LIMIT 1;
+DROP TEMPORARY TABLE authz_tree_preflight;
+
 -- DDL precedes the last publication. No positive revision until all rules exist.
 ALTER TABLE admin_users ADD COLUMN edit_revision BIGINT UNSIGNED NOT NULL DEFAULT 1;
 CREATE TABLE admin_authz_revision (

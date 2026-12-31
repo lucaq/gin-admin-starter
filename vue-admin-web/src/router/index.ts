@@ -1,3 +1,5 @@
+import { ElMessageBox } from 'element-plus'
+import { useTagsStore } from '@/stores/modules/tags'
 import { locale, routeTitle } from '@/i18n'
 import { watch } from 'vue'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
@@ -119,7 +121,9 @@ watch(locale, () => {
 
 window.addEventListener('admin-session-expired', () => {
   const authStore = useAuthStore(store)
+  ElMessageBox.close()
   authStore.clearLocal()
+  useTagsStore(store).reset()
   resetDynamicRoutes()
   if (router.currentRoute.value.path !== '/login') {
     void router.replace({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })

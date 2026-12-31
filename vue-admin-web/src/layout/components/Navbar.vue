@@ -46,10 +46,15 @@ function switchTheme() {
 }
 
 async function logout() {
-  await authStore.logout()
-  tagsStore.reset()
-  resetDynamicRoutes()
-  await router.replace('/login')
+  try {
+    await authStore.logout()
+  } catch (error) {
+    if (error instanceof Error) ElMessage.warning(error.message)
+  } finally {
+    tagsStore.reset()
+    resetDynamicRoutes()
+    await router.replace('/login')
+  }
 }
 </script>
 

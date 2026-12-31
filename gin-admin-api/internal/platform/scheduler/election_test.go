@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"sync"
 	"syscall"
@@ -94,6 +95,50 @@ func TestSchedulerCompetitionAndPartition(t *testing.T) {
 	}
 }
 
+// A process-directed SIGSTOP may reach another OS thread first. Do not
+// execute the post-resume assertion until the parent actually sends SIGCONT.
+func pauseUntilContinued(t *testing.T) {
+	t.Helper()
+	resumed := make(chan os.Signal, 1)
+	signal.Notify(resumed, syscall.SIGCONT)
+	defer signal.Stop(resumed)
+	checkWork(t, syscall.Kill(os.Getpid(), syscall.SIGSTOP))
+	<-resumed
+}
+
+func waitForStoppedChild(t *testing.T, child *os.Process) {
+	t.Helper()
+	schedulerWait(t, 5*time.Second, func() bool {
+		var status syscall.WaitStatus
+		pid, err := syscall.Wait4(child.Pid, &status, syscall.WUNTRACED|syscall.WNOHANG, nil)
+		if err == syscall.EINTR {
+			return false
+		}
+		checkWork(t, err)
+		if pid == 0 {
+			return false
+		}
+		// With WUNTRACED and no WCONTINUED, a nonterminal event is
+		// a stop. Go's BSD WaitStatus.Stopped excludes SIGSTOP itself.
+		if status.Exited() || status.Signaled() {
+			t.Fatalf("child exited before the pause, wait status %v", status)
+		}
+		return true
+	})
+}
+
+// The scanner must fence itself even before the renewal goroutine runs.
+func TestExpiredTermBeforeRenewal(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	term := &termContext{Context: ctx, cancel: cancel}
+	expired := time.Now().Add(-localTerm)
+	term.renewed.Store(&expired)
+	if term.Err() != context.Canceled || ctx.Err() != context.Canceled {
+		t.Fatal("expired term did not cancel the scanner")
+	}
+}
+
 func TestSchedulerStoppedLeader(t *testing.T) {
 	if key := os.Getenv("GIN_STOPPED_SCHEDULER"); key != "" {
 		s := candidate(t, key, "r.sock")
@@ -105,9 +150,7 @@ func TestSchedulerStoppedLeader(t *testing.T) {
 				cancel()
 				return
 			}
-			if err := syscall.Kill(os.Getpid(), syscall.SIGSTOP); err != nil {
-				t.Error(err)
-			}
+			pauseUntilContinued(t)
 			if ctx.Err() == nil {
 				t.Error("stale scanner active after SIGCONT")
 			}
@@ -119,7 +162,7 @@ func TestSchedulerStoppedLeader(t *testing.T) {
 	s := candidate(t, key, "r.sock")
 	exe, err := os.Executable()
 	checkWork(t, err)
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 	defer cancel()
 	child := exec.CommandContext(ctx, exe, "-test.run=^TestSchedulerStoppedLeader$")
 	child.Env = []string{"GIN_STOPPED_SCHEDULER=" + key, "GIN_WORKER_TEST_DIR=" + os.Getenv("GIN_WORKER_TEST_DIR"), "GORACE=atexit_sleep_ms=0"}
@@ -132,6 +175,7 @@ func TestSchedulerStoppedLeader(t *testing.T) {
 		}
 	}()
 	schedulerWait(t, localTerm+4*time.Second, func() bool { return s.redis.Exists(ctx, key+":started").Val() == 1 })
+	waitForStoppedChild(t, child.Process)
 	original := s.redis.Get(ctx, key).Val()
 	elected := make(chan struct{}, 2)
 	done := make(chan struct{})

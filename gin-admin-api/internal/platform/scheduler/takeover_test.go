@@ -54,7 +54,7 @@ func TestPausedTriggerTransaction(t *testing.T) {
 		}
 		if child {
 			checkWork(t, os.WriteFile(marker, nil, 0600))
-			checkWork(t, syscall.Kill(os.Getpid(), syscall.SIGSTOP))
+			pauseUntilContinued(t)
 		}
 		return op.ID, nil
 	}})
@@ -80,7 +80,9 @@ func TestPausedTriggerTransaction(t *testing.T) {
 	checkWork(t, q.ScheduleTransaction(t.Context(), func(tx *gorm.DB) error { return p.reconcile(tx, time.Now().Add(-61*time.Minute)) }))
 	exe, err := os.Executable()
 	checkWork(t, err)
-	cmd := exec.Command(exe, "-test.run=^TestPausedTriggerTransaction$")
+	childCtx, stopChild := context.WithTimeout(t.Context(), 45*time.Second)
+	defer stopChild()
+	cmd := exec.CommandContext(childCtx, exe, "-test.run=^TestPausedTriggerTransaction$")
 	cmd.Env = []string{"GIN_WORKER_TEST_DIR=" + dir, "GIN_PAUSE_DISPATCH=1", "GORACE=atexit_sleep_ms=0"}
 	cmd.Stderr = os.Stderr
 	checkWork(t, cmd.Start())
@@ -91,6 +93,7 @@ func TestPausedTriggerTransaction(t *testing.T) {
 		}
 	}()
 	schedulerWait(t, 10*time.Second, func() bool { _, err := os.Stat(marker); return err == nil })
+	waitForStoppedChild(t, cmd.Process)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { defer close(done); r.Run(ctx) }()

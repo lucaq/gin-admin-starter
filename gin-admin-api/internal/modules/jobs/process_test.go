@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"syscall"
@@ -52,8 +53,13 @@ func TestProcessHelper(t *testing.T) {
 			if l.work.Generation == 1 {
 				must(t, l.start(ctx))
 				must(t, l.renew(ctx))
+				// Sending SIGSTOP alone is not a barrier on a multithreaded process.
+				resumed := make(chan os.Signal, 1)
+				signal.Notify(resumed, syscall.SIGCONT)
+				defer signal.Stop(resumed)
 				must(t, os.WriteFile(filepath.Join(dir, "owner"), []byte(role), 0600))
 				must(t, syscall.Kill(os.Getpid(), syscall.SIGSTOP))
+				<-resumed
 				eq(t, l.finish(ctx, Outcome{Status: Succeeded, Result: "stale"}), ErrLease)
 				return true
 			}

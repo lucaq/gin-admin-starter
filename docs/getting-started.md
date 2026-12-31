@@ -188,9 +188,7 @@ Use the source URL without credentials. Use an exact release tag for `Base versi
 
 **Syncing changes later**
 
-1. Read the baseline and sync history. Resolve the requested upstream target to a full SHA, e.g. `git rev-parse 'v0.3.0^{commit}'`. Compare upstream commits in a starter checkout, for example `git diff --stat v0.2.0 v0.3.0` for a project based on `v0.2.0`. Start from the last verified full sync if one exists. Review partial updates and local changes separately. If the baseline is unknown, compare the requested files directly and document the uncertainty.
-2. Review release notes and dependencies. Adapt only the requested files and prerequisites to the chosen clients and API. Preserve local module paths, branding, business rules, permissions, environment and deployment settings. Check Goose history for version collisions and port schema changes to new local migrations when needed. Keep applied migrations intact.
-3. Run the affected tests and builds with the project's confirmed `WEB` choice. Verify migrations on an isolated database. After validation, append a dated entry under `### Sync history` in the same section with the target tag and full SHA, scope, exceptions and checks passed. Keep both original base fields unchanged. Only a verified sync of all applicable components counts as a full sync.
+Follow the [upstream sync guide](upstream-sync.md) to compare pinned commits, classify differences and plan the update. A review alone leaves the record unchanged. After validation, append the result under `### Sync history` in the same `Upstream Starter` section. Keep both original base fields unchanged.
 
 For example, a project based on `v0.2.0` that adopts only the Worker documentation can record the following after checking the links.
 

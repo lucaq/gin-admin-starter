@@ -175,7 +175,7 @@ gin-admin-starter/
 
 ## 基于模板开发自己的项目
 
-1. 在派生项目根目录的 `AGENTS.md` 中[记录上游仓库、标签和提交](docs/getting-started.zh-CN.md#记录上游来源与同步历史)。保留原始基线供后续比对，单独记录按模块同步的变更。
+1. 在派生项目根目录的 `AGENTS.md` 中[记录上游仓库、标签和提交](docs/getting-started.zh-CN.md#记录上游来源与同步历史)。保留原始基线，后续按[上游同步指南](docs/upstream-sync.zh-CN.md)核对更新。
 2. 在同一节记录已确认的前端选择。为选用的管理端分别运行品牌初始化命令，修改名称、Logo 和包名。仅使用 API 时跳过品牌初始化。
 3. **在新项目生成凭据前**，使用后端初始化工具设置 Go module、数据库名称和 Redis 命名空间。
 4. 在对应的 HTTP 边界扩展业务模块，定义权限，并新增带版本号的 Goose 迁移。
@@ -201,6 +201,7 @@ make -C gin-admin-api schema-review
 | --- | --- |
 | [使用指南](docs/getting-started.zh-CN.md) | Compose、本机开发、配置、迁移、项目定制与部署 |
 | [Getting started](docs/getting-started.md) | 英文使用指南 |
+| [上游版本核对与选择性同步指南](docs/upstream-sync.zh-CN.md) | 版本比对、差异分类、按模块同步、验证与记录 |
 | [架构说明（英文）](docs/architecture.md) | HTTP 边界、后端模块、权限、会话规则和数据模型 |
 | [后台任务中心](docs/task-center.zh-CN.md) | 任务追踪、计划启停、事件重投、实例监控与并发配置 |
 | [异步任务与定时调度](docs/worker.zh-CN.md) | 独立 Worker、任务注册、Cron、停机补偿与故障恢复 |

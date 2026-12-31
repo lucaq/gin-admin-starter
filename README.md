@@ -175,7 +175,7 @@ Admin APIs use `/api/admin/v1`; application/member APIs use `/api/app/v1`. Their
 
 ## Build your own project
 
-1. [Record the upstream repository, tag and commit](docs/getting-started.md#track-upstream-changes) in the derived project's root `AGENTS.md`. Keep this baseline for future comparisons and log selective updates separately.
+1. [Record the upstream repository, tag and commit](docs/getting-started.md#track-upstream-changes) in the derived project's root `AGENTS.md`. Keep this baseline and use the [upstream sync guide](docs/upstream-sync.md) to review later changes.
 2. Record the confirmed frontend choice in the same section. Run the brand initializer for each selected client to customize its name, logo and package name. Skip this initializer for API-only projects.
 3. Run the backend initializer to set your Go module, database name and Redis namespace **before generating credentials for a new project**.
 4. Add business modules to the appropriate HTTP boundary, declare their permissions and add versioned Goose migrations.
@@ -201,6 +201,7 @@ Install frontend dependencies with `pnpm install --frozen-lockfile` in each fron
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Compose, native development, environment configuration, migrations, customization, deployment guidance |
 | [中文使用指南](docs/getting-started.zh-CN.md) | Chinese setup and development guide |
+| [Upstream sync](docs/upstream-sync.md) | Compare versions, plan selective updates, verify and record results |
 | [Architecture](docs/architecture.md) | HTTP boundaries, backend modules, authorization, session rules, data model |
 | [Task center](docs/task-center.md) | Inspect tasks, schedules, events and Workers with audited operations |
 | [Background jobs and scheduling](docs/worker.md) | Optional Worker, durable tasks, Cron and recovery |

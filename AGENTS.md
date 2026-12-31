@@ -13,7 +13,8 @@ Before scaffolding, launching, or editing an admin UI, distinguish maintenance o
 ## Upstream history in derived projects
 
 - When creating a derived project, reconstructing its origin or syncing changes, follow [Track upstream changes](docs/getting-started.md#track-upstream-changes). Keep one `Upstream Starter` section in the derived project's root `AGENTS.md`. Record the source repository, original tag and full commit SHA alongside the confirmed frontend. Use `unknown` for unverified source fields.
-- Before syncing, read the original baseline and prior sync entries. Compare pinned upstream commits and adapt the requested changes file by file. Never overwrite the whole project. Preserve the derived project's Go module, brand, names, business logic, deployment choices, environment and migration history. After validation, append the scope and target commit. Keep the original baseline intact even after a full sync.
+- For an upstream comparison or sync, follow the [Upstream sync guide](docs/upstream-sync.md) ([简体中文](docs/upstream-sync.zh-CN.md)). Pin the upstream target, read the baseline and previous syncs, and classify differences against current local behavior. By default, return a plan and wait for confirmation before editing. Proceed directly within any implementation scope already authorized.
+- Adapt approved changes file by file. Never overwrite the whole project. Preserve the derived project's Go module, brand, names, business logic, deployment choices, environment and migration history. Append only verified syncs to `Sync history`. Keep the original baseline intact. A partial sync never advances the comparison point for other modules.
 
 ## Background jobs, schedules and task center
 

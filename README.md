@@ -173,9 +173,10 @@ Admin APIs use `/api/admin/v1`; application/member APIs use `/api/app/v1`. Their
 
 ## Build your own project
 
-1. Select either admin frontend and run its brand initializer to customize the application name, logo and package name.
-2. Run the backend initializer to set your Go module, database name and Redis namespace **before generating credentials for a new project**.
-3. Add business modules to the appropriate HTTP boundary, declare their permissions and add versioned Goose migrations.
+1. [Record the upstream repository, tag and commit](docs/getting-started.md#track-upstream-changes) in the derived project's root `AGENTS.md`. Keep this baseline for future comparisons and log selective updates separately.
+2. Record the confirmed frontend choice in the same section. Run the brand initializer for each selected client to customize its name, logo and package name. Skip this initializer for API-only projects.
+3. Run the backend initializer to set your Go module, database name and Redis namespace **before generating credentials for a new project**.
+4. Add business modules to the appropriate HTTP boundary, declare their permissions and add versioned Goose migrations.
 
 See [Frontend guide](docs/frontend.md), [Setup and customization](docs/getting-started.md#4-customize-the-template) and [Architecture](docs/architecture.md).
 

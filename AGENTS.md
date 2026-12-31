@@ -10,6 +10,11 @@ Before scaffolding, launching, or editing an admin UI, distinguish maintenance o
 - **Record the decision:** in the derived project only, record `Admin frontend: react | vue | both | none` (one actual value) in its root `AGENTS.md` and align its `WEB ?=` Makefile default and deployment configuration. Confirm or review any proposed changes to existing deployment scope before applying. Start and check with explicit `WEB=<selection>`. Do not copy business pages into an unused frontend. Ask separately whether to keep or remove its source before pruning; if authorized, follow [optional pruning](docs/frontend.md#optional-pruning-in-a-derived-project). Keep both alternatives in the upstream starter. `none` means API-only, not a permanent ban on adding a frontend later.
 - **Start safely:** for a fresh database use `make setup WEB=<selection>` (interactively create the first administrator); for configured projects use `make up WEB=<selection>`. Review [Getting started](docs/getting-started.md) first. A bare `make up` in the upstream template starts both; selecting one does not stop the other if already running. Never invent or expose credentials.
 
+## Upstream history in derived projects
+
+- When creating a derived project, reconstructing its origin or syncing changes, follow [Track upstream changes](docs/getting-started.md#track-upstream-changes). Keep one `Upstream Starter` section in the derived project's root `AGENTS.md`. Record the source repository, original tag and full commit SHA alongside the confirmed frontend. Use `unknown` for unverified source fields.
+- Before syncing, read the original baseline and prior sync entries. Compare pinned upstream commits and adapt the requested changes file by file. Never overwrite the whole project. Preserve the derived project's Go module, brand, names, business logic, deployment choices, environment and migration history. After validation, append the scope and target commit. Keep the original baseline intact even after a full sync.
+
 ## Background jobs, schedules and task center
 
 - For asynchronous work, retries, transactional events or Cron, start with the [Worker guide](docs/worker.md) and [task center guide](docs/task-center.md). Reuse [jobs](gin-admin-api/internal/modules/jobs/) and the [scheduler](gin-admin-api/internal/platform/scheduler/). The API and Worker are separate processes. Register handlers, consumers and schedules in [registerTasks](gin-admin-api/internal/bootstrap/tasks.go). Keep business handlers idempotent across retries and lease takeover.
@@ -20,7 +25,7 @@ Before scaffolding, launching, or editing an admin UI, distinguish maintenance o
 ## Engineering rules
 
 - This is an upstream template for reusable admin infrastructure. The API is `gin-admin-api/`. Implement, test and document reusable user management, authentication, CAPTCHA, RBAC, menus, dictionaries, organization, audit, configuration, initialization and deployment features here before selectively syncing changes downstream.
-- When syncing a derived project, preserve its Go module, brand, project names, business modules, environment configuration and migration history. Apply file-level changes; never overwrite the whole project.
+- For upstream releases, follow the [release policy](CONTRIBUTING.md#releases). Routine documentation and maintenance changes go through normal CI without a new tag or Release.
 - Keep application-specific membership, pricing, order and payment features in derived projects unless the owner explicitly decides to generalize them into the starter.
 - For behavior changes update applicable backend, frontend(s), OpenAPI, environment examples, documentation and tests. In the upstream starter maintain both frontend implementations; in a derived project follow its confirmed frontend selection. Explain non-applicable components in the handoff.
 - Inspect callers and existing conventions before editing. Run relevant formatting, static checks, tests and builds, and review the modified file list.

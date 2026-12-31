@@ -164,6 +164,44 @@ Both management UIs use the real API. No runtime mock server is included. See [F
 
 ## 4. Customize the template
 
+### Track upstream changes
+
+Before copying the starter or replacing its Git history, run these commands in the **original, clean starter checkout**. Save the full SHA even when the commit has a release tag.
+
+```sh
+git rev-parse HEAD
+git tag --points-at HEAD
+```
+
+Add one section to the **derived project's** root `AGENTS.md`. The initializers leave this step to you or your coding agent. The example assumes a project copied from `v0.3.0` with React confirmed. Replace the values with your own. Move any existing frontend selection here and keep it current (`react`, `vue`, `both` or `none`). If the choice is pending, add that field after [confirmation](frontend.md#frontend-selection-for-a-derived-project).
+
+```markdown
+## Upstream Starter
+
+- Repository: https://github.com/lucaq/gin-admin-starter
+- Base version: v0.3.0
+- Base commit: 993796bafd1cf9699070ddf6400f0b28127c634a
+- Admin frontend: react
+```
+
+Use the source URL without credentials. Use an exact release tag for `Base version` or `untagged` for a verified commit with no release tag. For an archive, a shallow clone or an existing project, check the original download or import record against upstream history. Mark each unverified field `unknown`. A new repository's first commit, a nearby tag or today's latest release cannot establish the original baseline.
+
+**Syncing changes later**
+
+1. Read the baseline and sync history. Resolve the requested upstream target to a full SHA, e.g. `git rev-parse 'v0.3.0^{commit}'`. Compare upstream commits in a starter checkout, for example `git diff --stat v0.2.0 v0.3.0` for a project based on `v0.2.0`. Start from the last verified full sync if one exists. Review partial updates and local changes separately. If the baseline is unknown, compare the requested files directly and document the uncertainty.
+2. Review release notes and dependencies. Adapt only the requested files and prerequisites to the chosen clients and API. Preserve local module paths, branding, business rules, permissions, environment and deployment settings. Check Goose history for version collisions and port schema changes to new local migrations when needed. Keep applied migrations intact.
+3. Run the affected tests and builds with the project's confirmed `WEB` choice. Verify migrations on an isolated database. After validation, append a dated entry under `### Sync history` in the same section with the target tag and full SHA, scope, exceptions and checks passed. Keep both original base fields unchanged. Only a verified sync of all applicable components counts as a full sync.
+
+For example, a project based on `v0.2.0` that adopts only the Worker documentation can record the following after checking the links.
+
+```markdown
+### Sync history
+
+- YYYY-MM-DD | v0.3.0 (993796bafd1cf9699070ddf6400f0b28127c634a) | Partial: Worker guides only | Task center omitted | Links checked
+```
+
+### Run the initializers
+
 For a new derived project, run the backend initializer **before generating local credentials**. From the root:
 
 ```sh

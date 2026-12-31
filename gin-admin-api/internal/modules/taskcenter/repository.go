@@ -123,7 +123,7 @@ func (s *session) list(res string, v url.Values) (row, error) {
 		"jobs":       {"id": "j.id", "operation_id": "o.id", "kind": "j.kind", "request_id": "o.request_id", "source": source, "reference": "j.target"},
 		"executions": {"job_id": "a.job_id", "holder": "a.holder", "kind": "j.kind", "outcome": "a.outcome", "operation_id": "o.id"},
 		"events":     {"id": "e.id", "operation_id": "o.id", "kind": "e.kind", "format": "e.format"},
-		"schedules":  {"name": "t.name", "mode": "t.mode", "scope": "t.scope_key", "enabled": "t.enabled", "conflicted": "t.conflicted", "kind": "t.job_kind"},
+		"schedules":  {"name": "t.name", "scope": "t.scope_key", "enabled": "t.enabled", "conflicted": "t.conflicted"},
 		"workers":    {"id": "w.id", "role": "w.scheduler_role", "mode": "w.wake_mode"},
 		"actions":    {"resource": "m.resource", "target_id": "m.target_id", "operation_id": "m.operation_id", "action": "m.action"},
 	}
@@ -139,16 +139,40 @@ func (s *session) list(res string, v url.Values) (row, error) {
 		// Apply catalog filters before counting and paging. A legacy row without
 		// metadata remains unknown unless the full definition matches.
 		registered, delivery := v.Get("registered"), v.Get("delivery")
-		if registered != "" || delivery != "" {
-			var keys [][]any
+		kind, mode := v.Get("kind"), v.Get("mode")
+		if registered != "" || delivery != "" || kind != "" || mode != "" {
+			var keys, selected [][]any
 			for _, def := range s.Plans.Definitions() {
-				keys = append(keys, []any{def.Name, def.Scope, def.Hash[:]})
+				key := []any{def.Name, def.Scope, def.Hash[:]}
+				keys = append(keys, key)
+				if (kind == "" || kind == def.Kind) && (mode == "" || mode == string(def.Mode)) {
+					selected = append(selected, key)
+				}
 			}
 			expr := "FALSE"
 			var args []any
 			if len(keys) > 0 {
 				expr = "(t.name,t.scope_key,t.definition_hash) IN ?"
 				args = []any{keys}
+			}
+			if mode != "" || kind != "" {
+				// Use the same metadata as Preview even before a new Worker has
+				// populated the nullable columns on a matching legacy definition.
+				stored := "NOT (" + expr + ")"
+				params := append([]any(nil), args...)
+				if mode != "" {
+					stored += " AND t.mode=?"
+					params = append(params, mode)
+				}
+				if kind != "" {
+					stored += " AND t.job_kind=?"
+					params = append(params, kind)
+				}
+				if len(selected) > 0 {
+					stored += " OR " + expr
+					params = append(params, selected)
+				}
+				q.add(stored, params...)
 			}
 			switch registered {
 			case "1":

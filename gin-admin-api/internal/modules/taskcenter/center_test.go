@@ -229,6 +229,16 @@ func TestManualPlan(t *testing.T) {
 	must(t, b.DB.Exec("INSERT INTO worker_instances(id,version,capabilities,scheduler_role,concurrency,active_slots,wake_mode,started_at,heartbeat_at,heartbeat_interval,runtime_info) VALUES('matching','test',JSON_ARRAY(),'follower',2,0,'stream',1,"+clockSQL+",15000000,JSON_OBJECT('formats',JSON_ARRAY('report@1')))").Error)
 	info := detail(t, b, "schedules", id)
 	check(t, info.num("matching_workers") == 1 && info["delivery"] == "reliable", info)
+	legacy, e := actor(b, 1).list("schedules", url.Values{"mode": {"singleton"}, "kind": {"report"}, "registered": {"1"}})
+	must(t, e)
+	check(t, legacy.num("total") == 1, "catalog metadata not yet backfilled")
+	viewer := actor(b, 2)
+	viewer.super = false
+	viewer.global = map[string]bool{"task:schedule:list": true}
+	hidden, e := viewer.detail("schedules", id, false)
+	must(t, e)
+	_, leaked := hidden["matching_workers"]
+	check(t, !leaked, "worker count without permission")
 	must(t, b.DB.Exec("UPDATE scheduled_tasks SET next_at=123 WHERE scope_key='global'").Error)
 	info = detail(t, b, "schedules", id)
 	check(t, info["pending_from"] == instant(123) && info["pending_until"] != nil, info)

@@ -18,7 +18,7 @@ ALTER TABLE scheduled_tasks
  ADD COLUMN job_kind VARCHAR(64) NULL,
  ADD COLUMN capability VARCHAR(128) NULL,
  ADD COLUMN management_version BIGINT UNSIGNED NOT NULL DEFAULT 0;
-ALTER TABLE scheduled_task_runs ADD KEY ix_run_operation (operation_id);
+-- scheduled_task_runs.operation_id 复用 00007 外键索引。
 ALTER TABLE worker_instances ADD COLUMN runtime_info JSON NULL;
 -- 类型没有独立上限时使用无符号整型最大值，旧版领取规则仍然适用。
 ALTER TABLE job_limits ADD COLUMN management_version BIGINT UNSIGNED NOT NULL DEFAULT 0;
@@ -27,7 +27,6 @@ ALTER TABLE job_limits ADD COLUMN management_version BIGINT UNSIGNED NOT NULL DE
 -- 仅用于空白测试库。
 ALTER TABLE job_limits DROP COLUMN management_version;
 ALTER TABLE worker_instances DROP COLUMN runtime_info;
-ALTER TABLE scheduled_task_runs DROP KEY ix_run_operation;
 ALTER TABLE scheduled_tasks DROP COLUMN mode,DROP COLUMN job_kind,DROP COLUMN capability,DROP COLUMN management_version;
 ALTER TABLE outbox_events DROP KEY ix_event_time;
 ALTER TABLE job_attempts DROP KEY ix_holder_time,DROP KEY ix_attempt_start,DROP KEY ix_execution,DROP COLUMN claim_reason;

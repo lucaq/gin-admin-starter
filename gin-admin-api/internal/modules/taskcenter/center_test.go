@@ -186,6 +186,16 @@ func TestEventAndLimit(t *testing.T) {
 	must(t, err)
 	_, err = issue(b, 2, "events", event, "redeliver", rand.Text(), body)
 	check(t, errors.Is(err, conflict), err)
+	w := jobs.NewWorker(db)
+	poison := errors.New("synthetic consumer failure")
+	w.Consume("b", "fact", 1, func(tx *gorm.DB, e jobs.Event) error { return poison })
+	_, err = w.RunOnce(t.Context())
+	check(t, errors.Is(err, poison), err)
+	d = detail(t, b, "events", event)["deliveries"].([]row)
+	check(t, d[1].num("attempts") == 6 && d[1]["status"] == "needs_review" && d[1]["ready_at"] == nil, d)
+	ran, err := w.RunOnce(t.Context())
+	must(t, err)
+	check(t, !ran, "manual retry reset automatic budget")
 	limit := hex.EncodeToString(hash("report"))
 	for _, paused := range []bool{true, false} {
 		body = row{"revision": detail(t, b, "limits", limit)["revision"], "reason": "test", "paused": paused, "inherit": true}

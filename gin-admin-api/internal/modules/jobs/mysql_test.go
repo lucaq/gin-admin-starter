@@ -82,10 +82,11 @@ func migrateTestDB(t *testing.T, upgrade bool) (*gorm.DB, string) {
 		applied, err := p.Up(t.Context())
 		must(t, err)
 		eq(t, len(applied), 0)
-		_, err = p.Down(t.Context())
-		must(t, err)
-		_, err = p.Down(t.Context())
-		must(t, err)
+		// Exercise every empty-schema rollback, including the queue and scheduler.
+		for range 5 {
+			_, err = p.Down(t.Context())
+			must(t, err)
+		}
 		_, err = p.Up(t.Context())
 		must(t, err)
 	}

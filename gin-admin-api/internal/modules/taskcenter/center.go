@@ -194,7 +194,11 @@ func (b *Center) Register(group *gin.RouterGroup) {
 		{"PATCH", "/schedules/:id/status", "schedules", "status"}, {"POST", "/schedules/:id/trigger", "schedules", "trigger"},
 		{"POST", "/events/:id/redeliver", "events", "redeliver"}, {"PATCH", "/limits/:id", "limits", "limit"},
 	} {
-		g.Handle(r.method, r.path, middleware.Audit(b.Audit, "task:"+r.op, "task"), middleware.RequirePermission(b.Auth, "task:"+writes[r.op]), b.handle(r.res, r.op))
+		auditAction := r.op
+		if auditAction == "advance" {
+			auditAction = "retry"
+		} // The command ledger distinguishes advance and relaunch.
+		g.Handle(r.method, r.path, middleware.Audit(b.Audit, "task:"+auditAction, "task"), middleware.RequirePermission(b.Auth, "task:"+writes[r.op]), b.handle(r.res, r.op))
 	}
 }
 

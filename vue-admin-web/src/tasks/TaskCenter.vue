@@ -7,6 +7,7 @@ import {
   TaskModel,
   configure,
   filters,
+  options,
   intervals,
   period,
   resources,
@@ -169,7 +170,29 @@ function open(r: Row) {
       <form v-if="filters[res]" class="filters" @submit.prevent="model.load(1)">
         <label v-for="k in filters[res].split(' ')" :key="k"
           >{{ t(k)
-          }}<input
+          }}<el-select
+            v-if="options(res, k, zh).length"
+            :aria-label="t(k)"
+            style="width: 165px"
+            clearable
+            collapse-tags
+            :placeholder="t('all')"
+            :multiple="res === 'jobs' && k === 'status'"
+            :model-value="
+              res === 'jobs' && k === 'status'
+                ? s.filters[k]?.split(',').filter(Boolean) || []
+                : s.filters[k] || undefined
+            "
+            @change="model.set(k, Array.isArray($event) ? $event.join(',') : $event || '')"
+          >
+            <el-option
+              v-for="opt in options(res, k, zh)"
+              :key="opt.value"
+              :value="opt.value"
+              :label="opt.label"
+            /> </el-select
+          ><input
+            v-else
             :placeholder="['from', 'to'].includes(k) ? 'ISO 8601' : t(k)"
             :value="s.filters[k] || ''"
             @input="model.set(k, input($event))"

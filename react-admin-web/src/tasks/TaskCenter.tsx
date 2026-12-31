@@ -1,5 +1,5 @@
 import { useMemo, useEffect, useSyncExternalStore } from "react";
-import { Button, Drawer, Modal, Switch, Spin } from "antd";
+import { Button, Drawer, Modal, Switch, Spin, Select } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/stores/auth";
 import { useLanguage } from "@/i18n";
@@ -7,6 +7,7 @@ import {
   TaskModel,
   configure,
   filters,
+  options,
   intervals,
   period,
   resources,
@@ -286,11 +287,37 @@ export default function TaskCenter() {
               {filters[res].split(" ").map((k) => (
                 <label key={k}>
                   {t(k)}
-                  <input
-                    value={s.filters[k] || ""}
-                    placeholder={["from", "to"].includes(k) ? "ISO 8601" : t(k)}
-                    onChange={(e) => m.set(k, e.target.value)}
-                  />
+                  {options(res, k, zh).length ? (
+                    <Select
+                      aria-label={t(k)}
+                      allowClear
+                      placeholder={t("all")}
+                      style={{ width: 165 }}
+                      mode={
+                        res === "jobs" && k === "status"
+                          ? "multiple"
+                          : undefined
+                      }
+                      maxTagCount={1}
+                      options={options(res, k, zh)}
+                      value={
+                        res === "jobs" && k === "status"
+                          ? s.filters[k]?.split(",").filter(Boolean) || []
+                          : s.filters[k] || undefined
+                      }
+                      onChange={(x) =>
+                        m.set(k, Array.isArray(x) ? x.join(",") : x || "")
+                      }
+                    />
+                  ) : (
+                    <input
+                      value={s.filters[k] || ""}
+                      placeholder={
+                        ["from", "to"].includes(k) ? "ISO 8601" : t(k)
+                      }
+                      onChange={(e) => m.set(k, e.target.value)}
+                    />
+                  )}
                 </label>
               ))}
               <Button type="primary" htmlType="submit">

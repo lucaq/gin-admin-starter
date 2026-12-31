@@ -28,10 +28,42 @@ export const columns: Record<string, string> = {
 }
 export const filters: Record<string, string> = {
   jobs: 'kind status source id operation_id holder request_id reference time from to attention',
-  executions: 'job_id kind holder outcome operation_id from to',
+  executions: 'job_id kind holder outcome operation_id time from to',
   events: 'kind status consumer id operation_id format from to',
   workers: 'id role mode',
   schedules: 'name mode scope enabled conflicted kind',
+}
+export function options(res: string, k: string, z: boolean) {
+  const sets: Record<string, string> = {
+    'jobs.status': 'queued running retrying reconciling succeeded failed cancelled expired',
+    'jobs.source': 'example schedule manual unknown',
+    'jobs.attention':
+      'backlog ready delayed running takeover review reconciling external overdue unknown_time',
+    'jobs.time': 'accepted finished',
+    'executions.time': 'started_at execution',
+    'events.status': 'received pending needs_review',
+    'schedules.mode': 'singleton instance capability',
+    'schedules.enabled': '1 0',
+    'schedules.conflicted': '1 0',
+    'workers.role': 'leader follower degraded disabled',
+    'workers.mode': 'stream poll',
+  }
+  return (sets[res + '.' + k] || '')
+    .split(' ')
+    .filter(Boolean)
+    .map((code) => ({
+      value: code,
+      label: label(
+        code === '1'
+          ? 'yes'
+          : code === '0'
+            ? 'no'
+            : code === 'external'
+              ? 'external_pending'
+              : code,
+        z,
+      ),
+    }))
 }
 export const period = ['1h', '24h', '7d', '30d']
 export const intervals: Record<string, number> = {
@@ -65,11 +97,15 @@ export function value(r: Row, k: string, z: boolean): string {
     return String(r[z ? 'name_zh' : 'name_en']) + ' · ' + x
   if (x === null || x === undefined || x === '') return '—'
   if (typeof x === 'boolean') return label(x ? 'yes' : 'no', z)
-  if (Array.isArray(x)) return x.map((i) => String(i)).join(' · ') || '—'
+  if (Array.isArray(x)) {
+    const v = x.map((i) => String(i)).join(' · ') || '—'
+    return k === 'preview' && !r.enabled ? label('simulation', z) + ' · ' + v : v
+  }
   if (typeof x === 'object')
     return pairs(x as Row)
       .map((a) => label(a, z) + ' ' + value(x as Row, a, z))
       .join(' · ')
+
   if (k === 'status' && x === 'started' && !r.finished_at) return label('unknown_result', z)
   if (typeof x === 'string' && /^\d{4}-\d\d-\d\dT/.test(x))
     return x.replace('T', ' ').replace('Z', ' UTC')
@@ -241,7 +277,7 @@ export class TaskModel {
       this.controller?.abort()
       this.details?.abort()
       const clear = command || e.status === 401
-      if (clear && identity() === this.owner) forget()
+      if (clear && identity() === this.owner && pending()?.key === this.state.pending?.key) forget()
       remembered.delete(this.owner + this.res)
       this.update({
         error: 'denied',
@@ -291,7 +327,7 @@ export class TaskModel {
     if ((k === 'jobs' || k === 'operations') && this.can('event:list')) out.push('events')
     if (k === 'workers' && this.can('execution:list')) out.push('executions')
     if (k === 'schedules') out.push('runs')
-    if (this.can('action:list') && k !== 'workers') out.push('actions')
+    if (this.can('action:list') && k !== 'workers' && k !== 'actions') out.push('actions')
     return out
   }
   async open(res: string, id: string, tab = 'details', page = 1) {
@@ -428,7 +464,7 @@ export class TaskModel {
       await this.load()
       if (d && this.state.drawer === d && !this.stopped) await this.open(d.res, d.id, d.tab)
     } catch (e) {
-      if (identity() !== this.owner) return
+      if (identity() !== this.owner || this.stopped || pending()?.key !== p.key) return
       if (e instanceof ApiError && [401, 403].includes(e.status)) {
         this.fail(e, true)
         return
@@ -466,7 +502,11 @@ export class TaskModel {
           ) {
             this.prepare(draft.op, r, draft.reason)
             if (draft.op === 'limit')
-              this.edit({ paused: draft.paused, capacity: draft.capacity, inherit: draft.inherit })
+              this.edit({
+                paused: draft.paused,
+                capacity: draft.capacity,
+                inherit: draft.inherit,
+              })
           }
         }
       }

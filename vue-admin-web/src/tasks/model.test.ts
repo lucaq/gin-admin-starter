@@ -85,7 +85,16 @@ describe('Task center', () => {
   it('retains uncertain commands on unrelated read denials', async () => {
     const m = new TaskModel('schedules', () => true)
     const row = { id: 'plan', revision: 'v' }
-    m.update({ drawer: { res: 'schedules', id: 'plan', row, tab: 'details', page: 1, extra: {} } })
+    m.update({
+      drawer: {
+        res: 'schedules',
+        id: 'plan',
+        row,
+        tab: 'details',
+        page: 1,
+        extra: {},
+      },
+    })
     m.prepare('trigger', row, 'QA')
     await m.submit()
     request.mockRejectedValueOnce(new Error('connection lost'))
@@ -98,7 +107,16 @@ describe('Task center', () => {
   it('retains intended settings and resets confirmation after a conflict', async () => {
     const m = new TaskModel('limits', () => true)
     const row = { id: 'type', revision: 'v', concurrency: 8 }
-    m.update({ drawer: { res: 'limits', id: 'type', row, tab: 'details', page: 1, extra: {} } })
+    m.update({
+      drawer: {
+        res: 'limits',
+        id: 'type',
+        row,
+        tab: 'details',
+        page: 1,
+        extra: {},
+      },
+    })
     m.prepare('limit', row, 'QA')
     m.edit({ paused: true, capacity: 3 })
     await m.submit()
@@ -118,6 +136,28 @@ describe('Task center', () => {
       confirm: false,
       row: { revision: 'v2', concurrency: 5 },
     })
+  })
+  it('does not erase a newer key on a delayed denial', async () => {
+    const m = new TaskModel('jobs', () => true)
+    const row = { id: 'j', revision: 'v' }
+    m.update({ drawer: { res: 'jobs', id: 'j', row, tab: 'details', page: 1, extra: {} } })
+    m.prepare('advance', row, 'QA')
+    await m.submit()
+    let fail: (e: unknown) => void = () => {}
+    request.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject
+        }),
+    )
+    const waiting = m.submit()
+    const key = 'task-center:pending:v1'
+    const saved = JSON.parse(sessionStorage.getItem(key)!)
+    saved.intent.key = 'next-key'
+    sessionStorage.setItem(key, JSON.stringify(saved))
+    fail(Object.assign(new ApiError('denied'), { status: 403 }))
+    await waiting
+    expect(new TaskModel('jobs', () => true).state.pending?.key).toBe('next-key')
   })
   it('keeps unknowns distinct from zero', () => {
     expect(value({ concurrency: null }, 'concurrency', true)).toBe('无额外上限')

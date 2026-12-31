@@ -145,6 +145,32 @@ describe("Task center", () => {
       row: { revision: "v2", concurrency: 5 },
     });
   });
+  it("does not erase a newer key on a delayed denial", async () => {
+    const m = new TaskModel("jobs", () => true);
+    const row = { id: "j", revision: "v" };
+    m.update({
+      drawer: { res: "jobs", id: "j", row, tab: "details", page: 1, extra: {} },
+    });
+    m.prepare("advance", row, "QA");
+    await m.submit();
+    let fail: (e: unknown) => void = () => {};
+    request.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    );
+    const waiting = m.submit();
+    const key = "task-center:pending:v1";
+    const saved = JSON.parse(sessionStorage.getItem(key)!);
+    saved.intent.key = "next-key";
+    sessionStorage.setItem(key, JSON.stringify(saved));
+    fail(Object.assign(new ApiError("denied"), { status: 403 }));
+    await waiting;
+    expect(new TaskModel("jobs", () => true).state.pending?.key).toBe(
+      "next-key",
+    );
+  });
   it("keeps unknowns distinct from zero", () => {
     expect(value({ concurrency: null }, "concurrency", true)).toBe(
       "无额外上限",

@@ -197,7 +197,7 @@
   width: 35%;
   accent-color: var(--tc-accent);
 }
-.tasks input:not([type="checkbox"]),
+.tasks label > input:not([type="checkbox"]),
 .tasks select,
 .tasks textarea {
   border: 1px solid var(--tc-line);

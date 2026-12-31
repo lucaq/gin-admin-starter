@@ -47,3 +47,23 @@ func (r *Registry) Preview(name, scope string, digest []byte, now, next time.Tim
 	}
 	return p.Task, times, true
 }
+
+// Definition identifies an exact reliable plan, including its resource scope.
+type Definition struct {
+	Name, Scope string
+	Hash        [32]byte
+}
+
+// Definitions returns copies so readers cannot change the registered plans.
+func (r *Registry) Definitions() []Definition {
+	if r == nil {
+		return nil
+	}
+	defs := make([]Definition, 0, len(r.plans))
+	for _, p := range r.plans {
+		if p.Run == nil {
+			defs = append(defs, Definition{p.Name, p.scope, p.hash})
+		}
+	}
+	return defs
+}

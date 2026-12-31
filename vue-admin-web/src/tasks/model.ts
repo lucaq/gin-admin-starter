@@ -14,7 +14,7 @@ export const resources: Record<string, string> = {
 }
 export const columns: Record<string, string> = {
   jobs: 'kind status display executions source accepted_at changed_at ready_at external_pending id',
-  schedules: 'name scope mode rule timezone enabled conflicted registered next_at',
+  schedules: 'name scope mode delivery rule timezone enabled conflicted registered next_at',
   executions: 'job_id generation holder claim_reason outcome reason started_at duration_ms',
   events: 'kind status consumers receipts pending_review occurred_at id',
   workers:
@@ -31,7 +31,7 @@ export const filters: Record<string, string> = {
   executions: 'job_id kind holder outcome operation_id time from to',
   events: 'kind status consumer id operation_id format from to',
   workers: 'id role mode',
-  schedules: 'name mode scope enabled conflicted kind',
+  schedules: 'name mode delivery scope enabled conflicted registered kind',
 }
 export function options(res: string, k: string, z: boolean) {
   const sets: Record<string, string> = {
@@ -44,6 +44,8 @@ export function options(res: string, k: string, z: boolean) {
     'events.status': 'received pending needs_review',
     'schedules.mode': 'singleton instance capability',
     'schedules.enabled': '1 0',
+    'schedules.registered': '1 0',
+    'schedules.delivery': 'reliable callback unknown',
     'schedules.conflicted': '1 0',
     'workers.role': 'leader follower degraded disabled',
     'workers.mode': 'stream poll',
@@ -115,6 +117,7 @@ export function value(r: Row, k: string, z: boolean): string {
     'outcome',
     'source',
     'mode',
+    'delivery',
     'reason',
     'display',
     'action',

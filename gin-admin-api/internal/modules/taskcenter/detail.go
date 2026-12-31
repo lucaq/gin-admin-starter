@@ -15,7 +15,18 @@ func (s *session) schedule(r row) scheduler.Task {
 	}
 	plan, times, ok := s.Plans.Preview(r.str("name"), r.str("scope"), digest, time.UnixMicro(s.now), next)
 	r["registered"], r["preview"] = ok, times
+	r["delivery"] = "unknown"
+	if ok || r.str("kind") != "" {
+		r["delivery"] = "reliable"
+	} else if r["kind"] != nil {
+		r["delivery"] = "callback"
+	}
+	if r.yes("enabled") && next.UnixMicro() > 0 && next.UnixMicro() <= s.now && !r.yes("conflicted") {
+		r["pending_from"] = instant(next.UnixMicro())
+		r["pending_until"] = instant(s.now)
+	}
 	if ok {
+		r["format"] = plan.Format
 		r["kind"], r["mode"], r["capability"] = plan.JobKind, string(plan.Mode), plan.Capability
 	}
 	return plan
@@ -82,13 +93,10 @@ func (s *session) detail(res, id string, lock bool) (row, error) {
 		allow("relaunch", safe && !r.yes("durable") && p.Rebuild != nil && r.num("_successor") == 0 && (status == "failed" || (status == "reconciling" && open && p.CloseExhausted && r.num("executions") >= 3 && r["ready_at"] == nil)))
 		allow("reconcile", r.yes("external_pending") && p.Validate != nil && ((status == "reconciling" && p.Lookup && open && (r["ready_at"] == nil || r.num("ready_at") > s.now)) || ((status == "cancelled" || status == "expired") && p.Verification != nil)))
 		r["revision"] = digest(r)
-		if !lock && s.system("worker:list") {
-			var n int64
-			err = s.db.Raw(`SELECT COUNT(*) FROM worker_instances WHERE stopped_at IS NULL AND stale_at>? AND JSON_CONTAINS(runtime_info,JSON_QUOTE(?),'$.formats') AND (?='' OR JSON_CONTAINS(capabilities,JSON_QUOTE(?)))`, s.now, r.str("kind")+"@"+r.str("format"), r["capability"], r["capability"]).Scan(&n).Error
-			if err != nil {
+		if !lock {
+			if err = s.matchingWorkers(r); err != nil {
 				return nil, err
 			}
-			r["matching_workers"] = n
 		}
 	case "operations":
 		children, e := s.rows("SELECT "+jobFields+",j.external_id _external FROM jobs j JOIN job_operations o ON o.id=j.operation_id WHERE o.id=? ORDER BY j.id"+suffix, id)
@@ -123,6 +131,11 @@ func (s *session) detail(res, id string, lock bool) (row, error) {
 	case "schedules":
 		r["revision"] = digest(r)
 		plan := s.schedule(r)
+		if !lock && r.yes("registered") {
+			if err = s.matchingWorkers(r); err != nil {
+				return nil, err
+			}
+		}
 		_, compatible := s.Policies[Key{plan.JobKind, plan.Format}]
 		on := compatible && s.Scheduling && r.yes("registered") && !r.yes("conflicted")
 		allow("status", on)
@@ -185,4 +198,17 @@ func (s *session) runs(id string, v url.Values) (row, error) {
 		s.present("runs", r)
 	}
 	return page, nil
+}
+
+func (s *session) matchingWorkers(r row) error {
+	if !s.system("worker:list") {
+		return nil
+	}
+	var n int64
+	err := s.db.Raw(`SELECT COUNT(*) FROM worker_instances WHERE stopped_at IS NULL AND stale_at>? AND JSON_CONTAINS(runtime_info,JSON_QUOTE(?),'$.formats') AND (?='' OR JSON_CONTAINS(capabilities,JSON_QUOTE(?)))`, s.now, r.str("kind")+"@"+r.str("format"), r["capability"], r["capability"]).Scan(&n).Error
+	if err != nil {
+		return err
+	}
+	r["matching_workers"] = n
+	return nil
 }

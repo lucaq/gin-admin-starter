@@ -16,6 +16,8 @@ Live queue counts are independent of the historical window. Completion windows a
 
 Retry early changes only the due time. Relaunch requires current business inputs and records a successor. Cancellation affects every unfinished child and cannot undo external effects. Check unknown external outcomes by original reference only. Redelivery targets one approved consumer with no receipt and no remaining automatic schedule. A further failure returns to review.
 
+Filter by execution method or definition match. Matching requires the same name, scope and definition digest. A pending range covers the overdue cursor through the sample time. Check trigger history for the actual compensation. With Worker access, details include live Workers matching the format and capability. Check free slots separately.
+
 Disabling a reliable plan leaves accepted work intact. Re-enabling starts with the next cycle. Manual runs can overlap the regular cycle. Local callbacks are read-only. Pausing a kind blocks ordinary new admissions. Active work and durable cleanup continue. Reducing a limit never revokes an execution lease.
 
 After a lost response, look up the original command. If still missing, inspect history and retry with the same key. Never reset execution counters, remove receipts or release leases based on heartbeat. A stale sample is flagged at three heartbeat intervals. During Redis outages the API may reject access while Workers continue polling and scheduling with MySQL.

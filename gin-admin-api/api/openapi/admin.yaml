@@ -187,6 +187,8 @@ paths:
         - { name: mode, in: query, schema: { type: string, maxLength: 256 } }
         - { name: scope, in: query, schema: { type: string, maxLength: 256 } }
         - { name: enabled, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: registered, in: query, schema: { type: string, enum: ['0', '1'] }, description: 当前 API 是否匹配完整可靠计划定义 }
+        - { name: delivery, in: query, schema: { type: string, enum: [reliable, callback, unknown] } }
         - { name: conflicted, in: query, schema: { type: string, maxLength: 256 } }
         - { name: kind, in: query, schema: { type: string, maxLength: 256 } }
       responses:
@@ -1702,6 +1704,11 @@ components:
         children: { type: array, items: { $ref: '#/components/schemas/TaskRecord' } }
         deliveries: { type: array, items: { $ref: '#/components/schemas/TaskRecord' } }
         impact: { type: object, additionalProperties: { type: integer } }
+        registered: { type: boolean }
+        delivery: { type: string, enum: [reliable, callback, unknown] }
+        pending_from: { type: string, format: date-time }
+        pending_until: { type: string, format: date-time }
+        matching_workers: { type: integer, minimum: 0, description: 仅实例可见且可识别时提供。按心跳、格式及能力匹配，不保证有空闲槽。 }
         preview: { type: [array, 'null'], items: { type: string, format: date-time } }
         finished_at: { type: [string, 'null'], format: date-time }
         ready_at: { type: [string, 'null'], format: date-time }

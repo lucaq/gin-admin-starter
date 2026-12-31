@@ -217,6 +217,22 @@ func TestManualPlan(t *testing.T) {
 	plans, err := actor(b, 1).list("schedules", nil)
 	must(t, err)
 	id := plans["items"].([]row)[0].str("id")
+	must(t, b.DB.Exec("INSERT INTO scheduled_tasks(name,scope_key,definition_hash,schedule_spec,timezone,misfire,next_at,job_kind) SELECT name,'local:other',definition_hash,schedule_spec,timezone,misfire,next_at,'' FROM scheduled_tasks").Error)
+	for _, test := range []struct {
+		delivery, matched string
+		count             int64
+	}{{"reliable", "1", 1}, {"callback", "0", 1}, {"unknown", "0", 0}, {"callback", "1", 0}} {
+		filtered, e := actor(b, 1).list("schedules", url.Values{"delivery": {test.delivery}, "registered": {test.matched}, "page_size": {"1"}})
+		must(t, e)
+		check(t, filtered.num("total") == test.count, test, filtered)
+	}
+	must(t, b.DB.Exec("INSERT INTO worker_instances(id,version,capabilities,scheduler_role,concurrency,active_slots,wake_mode,started_at,heartbeat_at,heartbeat_interval,runtime_info) VALUES('matching','test',JSON_ARRAY(),'follower',2,0,'stream',1,"+clockSQL+",15000000,JSON_OBJECT('formats',JSON_ARRAY('report@1')))").Error)
+	info := detail(t, b, "schedules", id)
+	check(t, info.num("matching_workers") == 1 && info["delivery"] == "reliable", info)
+	must(t, b.DB.Exec("UPDATE scheduled_tasks SET next_at=123 WHERE scope_key='global'").Error)
+	info = detail(t, b, "schedules", id)
+	check(t, info["pending_from"] == instant(123) && info["pending_until"] != nil, info)
+	must(t, b.DB.Exec("UPDATE scheduled_tasks SET next_at="+clockSQL+"+60000000 WHERE scope_key='global'").Error)
 	delete(b.Manual, PlanKey{"minute", "global"})
 	b.Manual[PlanKey{"minute", "other"}] = true
 	check(t, len(detail(t, b, "schedules", id)["available_actions"].([]string)) == 1, "unexpected manual permission")

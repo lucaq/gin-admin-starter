@@ -135,6 +135,43 @@ func (s *session) list(res string, v url.Values) (row, error) {
 			q.add(col+"=?", val)
 		}
 	}
+	if res == "schedules" {
+		// Apply catalog filters before counting and paging. A legacy row without
+		// metadata remains unknown unless the full definition matches.
+		registered, delivery := v.Get("registered"), v.Get("delivery")
+		if registered != "" || delivery != "" {
+			var keys [][]any
+			for _, def := range s.Plans.Definitions() {
+				keys = append(keys, []any{def.Name, def.Scope, def.Hash[:]})
+			}
+			expr := "FALSE"
+			var args []any
+			if len(keys) > 0 {
+				expr = "(t.name,t.scope_key,t.definition_hash) IN ?"
+				args = []any{keys}
+			}
+			switch registered {
+			case "1":
+				q.add(expr, args...)
+			case "0":
+				q.add("NOT ("+expr+")", args...)
+			case "":
+			default:
+				return nil, invalid
+			}
+			switch delivery {
+			case "reliable":
+				q.add("t.job_kind<>'' OR "+expr, args...)
+			case "callback":
+				q.add("t.job_kind='' AND NOT ("+expr+")", args...)
+			case "unknown":
+				q.add("t.job_kind IS NULL AND NOT ("+expr+")", args...)
+			case "":
+			default:
+				return nil, invalid
+			}
+		}
+	}
 	if res == "jobs" {
 		if val := v.Get("holder"); val != "" {
 			q.add("EXISTS (SELECT 1 FROM job_attempts a WHERE a.job_id=j.id AND a.holder=?)", val)

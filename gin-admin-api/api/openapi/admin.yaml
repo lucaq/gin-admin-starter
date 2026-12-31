@@ -936,6 +936,9 @@ paths:
         '204': { description: 已修改 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: AUTHORIZATION_CHANGED }
+        '500': { description: PASSWORD_CHANGE_FAILED }
+        '503': { description: AUTHORIZATION_UNAVAILABLE or COMMIT_UNKNOWN }
   /api/admin/v1/auth/security:
     get:
       tags: [Auth]
@@ -1662,7 +1665,14 @@ paths:
       operationId: forceLogoutAdminSession
       description: 需要权限 online:kick；目标会话必须位于操作者数据范围内，强退后旧令牌下一次请求立即失效。
       responses:
-        '204': { description: 已强制退出 }
+        '204':
+          description: 已强制退出
+          headers:
+            X-Session-Cleanup:
+              description: MySQL 已撤销，Redis 清理延迟时返回 pending
+              schema: { type: string, enum: [pending] }
+        '409': { description: AUTHORIZATION_CHANGED }
+        '503': { description: AUTHORIZATION_UNAVAILABLE or COMMIT_UNKNOWN }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/admin/v1/operation-logs:

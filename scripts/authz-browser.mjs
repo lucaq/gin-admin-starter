@@ -5,7 +5,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 
-const bootstrap = JSON.parse(fs.readFileSync(0, "utf8"));
+const [bootstrap, alternate] = JSON.parse(fs.readFileSync(0, "utf8"));
 const upstream = process.argv.slice(2);
 assert.ok(
   upstream.length === 2 &&
@@ -101,6 +101,50 @@ try {
       assert.deepEqual(await preview.evaluate(() => window.violations), []);
       await preview.close();
       enforcing = true;
+      // Two tabs share a remembered login. A session replacement must evict
+      // the old view, without clearing another identity's credentials.
+      const shared = await browser.newContext();
+      const stale = await shared.newPage(),
+        other = await shared.newPage();
+      const key = "gin-admin-" + client + ":session:v" + (react ? 1 : 3);
+      await other.goto(url + "/login");
+      await other.evaluate(
+        ([key, s]) => localStorage.setItem(key, JSON.stringify(s)),
+        [key, bootstrap],
+      );
+      await stale.goto(url + "/system/users");
+      const staleRow = stale
+        .locator("tbody tr")
+        .filter({ hasText: "reader1" })
+        .first();
+      await staleRow
+        .locator(react ? "button:has(.anticon-edit)" : "button")
+        .first()
+        .click();
+      const draft = stale
+        .locator(react ? "#nickname" : ".el-dialog input")
+        .nth(react ? 0 : 1);
+      await draft.fill("Detached");
+      let writes = 0;
+      stale.on("request", (r) => {
+        if (r.method() === "PUT") writes++;
+      });
+      await other.evaluate(
+        ([key, s]) => localStorage.setItem(key, JSON.stringify(s)),
+        [key, alternate],
+      );
+      await draft.waitFor({ state: "hidden", timeout: 6000 });
+      assert.equal(writes, 0);
+      assert.equal(
+        await other.evaluate(
+          (key) => JSON.parse(localStorage.getItem(key)).user.id,
+          key,
+        ),
+        alternate.user.id,
+      );
+      await shared.close();
+      console.log("PASS", client, "identity switch detached stale editor");
+
       for (const lang of ["zh-CN", "en"]) {
         const edit = async () => {
           const p = await pageFor(lang);

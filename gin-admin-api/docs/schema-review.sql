@@ -803,6 +803,9 @@ CREATE TABLE admin_authz_revision (
   CONSTRAINT chk_authz_singleton CHECK (id = 1 AND revision > 0)
 ) ENGINE=InnoDB;
 
+-- DDL implicitly committed the initial transaction. Resume one for the
+-- projection, revision and Goose version row, committed by Goose.
+START TRANSACTION;
 DELETE FROM casbin_rule;
 INSERT INTO casbin_rule (ptype, v0, v1)
 SELECT 'p', CONCAT('role:', r.code), p.permission_code

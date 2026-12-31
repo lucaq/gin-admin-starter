@@ -24,6 +24,10 @@ func Audit(auditService *service.AuditService, action, resourceType string) gin.
 			RequestID: response.RequestID(c), OperatorID: &operatorID, OperatorName: principal.User.Username, Action: action, ResourceType: resourceType, ResourceID: resourceID, Method: c.Request.Method, Route: c.FullPath(), IPAddress: c.ClientIP()}}
 		c.Request = c.Request.WithContext(repository.WithMutation(c.Request.Context(), change))
 		c.Next()
+		if change.Unknown() {
+			slog.Warn("verify mutation outcome", "request_id", response.RequestID(c), "action", action)
+			return
+		}
 		if change.Committed() || auditService == nil {
 			return
 		}

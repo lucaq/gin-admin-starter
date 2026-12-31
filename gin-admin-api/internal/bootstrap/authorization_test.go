@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"errors"
+	"gin-admin-api/internal/modules/system/model"
 	"gin-admin-api/internal/modules/system/repository"
 	"gin-admin-api/internal/modules/system/service"
 	"gin-admin-api/internal/platform/auth"
@@ -62,7 +64,12 @@ func startNode(t *testing.T) instance {
 	cmd.Stderr = os.Stderr
 	requireOK(t, cmd.Start())
 	w.Close()
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	t.Cleanup(func() {
+		if err := cmd.Process.Kill(); err != nil {
+			t.Error("API exited early", err)
+		}
+		_ = cmd.Wait()
+	})
 	requireOK(t, r.SetReadDeadline(time.Now().Add(12*time.Second)))
 	buf := make([]byte, 100)
 	n, err := r.Read(buf)
@@ -185,6 +192,8 @@ func TestAuthorizationCluster(t *testing.T) {
 	}
 	wg.Wait()
 	expect(rev, "2")
+	var checked model.User
+	requireOK(t, db.First(&checked).Error)
 	// Exercise the real login path and the row-locked failure counter.
 	for range cfg.Admin.Auth.MaxLoginAttempts - 1 {
 		wg.Go(func() {
@@ -198,6 +207,9 @@ func TestAuthorizationCluster(t *testing.T) {
 	_, _ = svc.Login(t.Context(), username, "wrong", service.ClientInfo{})
 	if _, e := svc.Login(t.Context(), username, pass, service.ClientInfo{}); e != service.ErrAccountUnavailable {
 		t.Fatal("lockout not enforced")
+	}
+	if e := repository.New(db).CompleteLogin(t.Context(), checked, &model.Session{}, time.Now); !errors.Is(e, repository.ErrActorExpired) {
+		t.Fatal("stale password check reset lockout")
 	}
 	dbExec("UPDATE admin_users SET locked_until=UTC_TIMESTAMP()-INTERVAL 1 SECOND")
 	first := login(username, pass)
@@ -317,8 +329,69 @@ func TestAuthorizationCluster(t *testing.T) {
 	c.call(t, "", "GET", "/readyz", nil, 200)
 	dbExec("RENAME TABLE hidden_revision TO admin_authz_revision")
 	c.call(t, token, "GET", "/users", nil, 200)
+	// PUT and PATCH must agree even if the directory has grandchildren.
+	createNode := func(data payload) int {
+		out := a.call(t, token, "POST", "/permission-nodes", data, 201)
+		return int(out["value"].(map[string]any)["id"].(float64))
+	}
+	parent := payload{"type": "DIRECTORY", "title": "Reports", "name": "ReportGroup", "path": "/reports"}
+	parentID := createNode(parent)
+	menuID := createNode(payload{"parentId": parentID, "type": "MENU", "title": "Records", "name": "RecordView", "path": "records", "component": "UserView"})
+	actionID := createNode(payload{"parentId": menuID, "type": "ACTION", "title": "Read records", "permission": "records:list"})
+	set(actionID)
+	policy := "SELECT COUNT(*) FROM casbin_rule WHERE ptype='p' AND v0='role:reader' AND v1='records:list'"
+	expect(policy, "1")
+	parent["enabled"] = false
+	parentPath := fmt.Sprintf("/permission-nodes/%d", parentID)
+	dbExec(rejectAudit)
+	a.call(t, token, "PUT", parentPath, parent, 500)
+	expect(policy, "1")
+	dbExec("DROP TRIGGER fail_audit")
+	a.call(t, token, "PUT", parentPath, parent, 200)
+	b.call(t, token, "GET", "/auth/menus", nil, 200)
+	expect(policy, "0")
+	expect(fmt.Sprintf("SELECT COUNT(*) FROM admin_permission_nodes WHERE id IN (%d,%d,%d) AND status='DISABLED'", parentID, menuID, actionID), "3")
+	b.call(t, token, "POST", "/permission-nodes", payload{"parentId": menuID, "type": "ACTION", "title": "Edit", "permission": "records:edit"}, 400)
+	t.Log("PUT cascaded, old grant gone, reactivation blocked and menu audit rollback confirmed")
+	// Check after a real session row wait using an injected clock.
+	var active model.Session
+	requireOK(t, db.Where("user_id=? AND revoked_at IS NULL", checked.ID).First(&active).Error)
+	for _, op := range []string{"touch", "poll", "rotate"} {
+		lock := db.Begin()
+		requireOK(t, lock.Exec("UPDATE admin_sessions SET last_seen_at=last_seen_at WHERE id=?", active.ID).Error)
+		result := make(chan error, 1)
+		var expired atomic.Bool
+		clock := func() time.Time {
+			if expired.Load() {
+				return active.LastSeenAt.Add(cfg.Admin.Auth.SessionIdleTTL)
+			}
+			return active.LastSeenAt
+		}
+		go func() {
+			repo := repository.New(db, cfg.Admin.Auth)
+			if op == "rotate" {
+				result <- repo.RotateSession(t.Context(), active.ID, active.RefreshTokenHash, rand.Text(), clock)
+			} else {
+				result <- repo.TouchSession(t.Context(), active.ID, clock, op == "poll")
+			}
+		}()
+		deadline = time.Now().Add(5 * time.Second)
+		for value("SELECT COUNT(*) FROM performance_schema.data_lock_waits") == "0" {
+			if time.Now().After(deadline) {
+				lock.Rollback()
+				t.Fatal("session lock not observed")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		expired.Store(true)
+		requireOK(t, lock.Commit().Error)
+		if !errors.Is(<-result, repository.ErrNotFound) {
+			t.Fatal("expired session accepted", op)
+		}
+	}
+	t.Log("I02 session row waits crossed idle deadline for manual, poll and rotate")
 	if os.Getenv("GIN_AUTHZ_BROWSER") == "1" {
-		sessionData, err := json.Marshal(login(username, newPass))
+		sessionData, err := json.Marshal([]service.Bootstrap{login(username, newPass), login("reader1", newPass)})
 		requireOK(t, err)
 		browser := exec.Command("node", "../scripts/authz-browser.mjs", a.base, b.base)
 		browser.Stdin = bytes.NewReader(sessionData)

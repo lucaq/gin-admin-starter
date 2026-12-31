@@ -118,7 +118,12 @@ export const useRbacStore = defineStore('rbac', () => {
 
   async function setUserStatus(id: number, status: UserStatus, revision: string | undefined) {
     await adminApi.setUserStatus(id, status, revision)
-    await loadCoreData(true)
+    try {
+      state.value.users = await adminApi.listUsers()
+      return true
+    } catch {
+      return false
+    }
   }
   async function deleteUser(id: number, revision: string | undefined) {
     await adminApi.deleteUser(id, revision)
@@ -127,7 +132,12 @@ export const useRbacStore = defineStore('rbac', () => {
 
   async function resetUserPassword(id: number, newPassword: string, revision: string | undefined) {
     await adminApi.resetUserPassword(id, newPassword, revision)
-    await loadCoreData(true)
+    try {
+      state.value.users = await adminApi.listUsers()
+      return true
+    } catch {
+      return false
+    }
   }
 
   async function saveRole(record: RoleRecord) {

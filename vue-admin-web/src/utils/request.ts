@@ -42,7 +42,10 @@ function toApiError(unknownError: unknown): ApiError {
   const error = unknownError as AxiosError<ApiEnvelope<unknown>>
   const envelope = error.response?.data
   return new ApiError(
-    errorText(envelope?.code, envelope?.message || error.message || t('请求失败')),
+    errorText(envelope?.code, envelope?.message || error.message || t('请求失败')) +
+      ((error.response?.status ?? 0) >= 500 && envelope?.request_id
+        ? ' · ' + envelope.request_id
+        : ''),
     envelope?.code,
     error.response?.status,
     envelope?.request_id,
@@ -51,6 +54,9 @@ function toApiError(unknownError: unknown): ApiError {
 
 request.interceptors.request.use((config: RetryConfig) => {
   const session = readSession()
+  if (!session && !['/auth/login', '/auth/captcha'].includes(config.url ?? ''))
+    throw new ApiError(t('登录状态已变更'), 'SESSION_CHANGED', 409)
+
   if (config._sessionId && config._sessionId !== sessionId(session?.tokens))
     throw new ApiError(t('登录状态已变更'), 'SESSION_CHANGED', 409)
   if (session?.tokens.access_token) {

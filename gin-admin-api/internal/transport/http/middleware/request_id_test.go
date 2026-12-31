@@ -1,16 +1,24 @@
 package middleware
 
-import "testing"
+import (
+	"github.com/gin-gonic/gin"
+	"net/http/httptest"
+	"testing"
+)
 
-func TestValidRequestID(t *testing.T) {
-	for _, value := range []string{"request-123", "trace_abc.42"} {
-		if !validRequestID(value) {
-			t.Errorf("validRequestID(%q) = false", value)
+func TestRequestIDOwnedByServer(t *testing.T) {
+	router := gin.New()
+	router.Use(RequestID())
+	var last string
+	for range 2 {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/", nil)
+		req.Header.Set(requestIDHeader, "client-supplied")
+		router.ServeHTTP(w, req)
+		id := w.Header().Get(requestIDHeader)
+		if len(id) != 32 || id == last {
+			t.Fatal("expected unique server identifier")
 		}
-	}
-	for _, value := range []string{"", " request", "request\nspoof", string(make([]byte, 129))} {
-		if validRequestID(value) {
-			t.Errorf("validRequestID(%q) = true", value)
-		}
+		last = id
 	}
 }

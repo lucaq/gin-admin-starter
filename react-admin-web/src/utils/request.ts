@@ -61,6 +61,8 @@ function toApiError(unknownError: unknown): ApiError {
 
 request.interceptors.request.use((config: RetryConfig) => {
   const session = readSession();
+  if (!session && !["/auth/login", "/auth/captcha"].includes(config.url ?? ""))
+    throw new ApiError(t("登录状态已变更"), "SESSION_CHANGED", 409);
   if (config._sessionId && config._sessionId !== sessionId(session?.tokens))
     throw new ApiError(t("登录状态已变更"), "SESSION_CHANGED", 409);
   if (session?.tokens.access_token) {
@@ -195,7 +197,8 @@ export function apiMessage(
   fallback = t("请求失败，请稍后重试"),
 ) {
   return error instanceof ApiError
-    ? apiErrorLabel(error.code, error.message)
+    ? apiErrorLabel(error.code, error.message) +
+        (error.requestId && error.status >= 500 ? " · " + error.requestId : "")
     : error instanceof Error
       ? error.message
       : fallback;

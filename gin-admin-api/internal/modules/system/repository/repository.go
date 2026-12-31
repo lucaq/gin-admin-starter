@@ -11,6 +11,7 @@ import (
 
 	"gin-admin-api/internal/config"
 	"gin-admin-api/internal/modules/system/model"
+	"gin-admin-api/internal/platform/authz"
 )
 
 var ErrNotFound = errors.New("system record not found")
@@ -149,14 +150,29 @@ func (r *Repository) RecordFailedLogin(ctx context.Context, userID uint64, maxim
 	})
 }
 
-// RecordSuccessfulLogin clears temporary lockout state and records the login
-// time. It intentionally does not touch auth_version or existing sessions.
-func (r *Repository) RecordSuccessfulLogin(ctx context.Context, userID uint64, at time.Time) error {
-	return r.db.WithContext(ctx).Model(&model.User{}).Where("id = ? AND deleted_at IS NULL", userID).Updates(map[string]any{
-		"failed_login_count": 0,
-		"locked_until":       nil,
-		"last_login_at":      at.UTC(),
-	}).Error
+// CompleteLogin checks the precise credential and account state again after
+// the slow password comparison. A concurrent lockout must win.
+func (r *Repository) CompleteLogin(ctx context.Context, checked model.User, session *model.Session, clock func() time.Time) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if authz.Revision(ctx) != 0 {
+			if err := LockRevision(ctx, tx, false); err != nil {
+				return err
+			}
+		}
+		user, err := lockUser(tx, checked.ID)
+		if err != nil {
+			return err
+		}
+		now := clock().UTC()
+		if user.Status != model.UserStatusActive || user.AuthVersion != checked.AuthVersion || user.PasswordHash != checked.PasswordHash || (user.LockedUntil != nil && user.LockedUntil.After(now)) {
+			return ErrActorExpired
+		}
+		if err := tx.Model(&model.User{}).Where("id=?", user.ID).Updates(map[string]any{"failed_login_count": 0, "locked_until": nil, "last_login_at": now}).Error; err != nil {
+			return err
+		}
+		session.LastSeenAt = now
+		return tx.Create(session).Error
+	})
 }
 
 func (r *Repository) RolesByUserID(ctx context.Context, userID uint64) ([]model.Role, error) {
@@ -210,10 +226,6 @@ func (r *Repository) PermissionNodesForUser(ctx context.Context, userID uint64, 
 	return nodes, nil
 }
 
-func (r *Repository) CreateSession(ctx context.Context, session *model.Session) error {
-	return r.db.WithContext(ctx).Create(session).Error
-}
-
 func (r *Repository) SessionByID(ctx context.Context, id string) (model.Session, error) {
 	var session model.Session
 	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&session).Error; err != nil {
@@ -225,7 +237,7 @@ func (r *Repository) SessionByID(ctx context.Context, id string) (model.Session,
 	return session, nil
 }
 
-func (r *Repository) RotateSession(ctx context.Context, sessionID, oldHash, newHash string, now time.Time) error {
+func (r *Repository) RotateSession(ctx context.Context, sessionID, oldHash, newHash string, clock func() time.Time) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var session model.Session
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", sessionID).First(&session).Error; err != nil {
@@ -234,6 +246,7 @@ func (r *Repository) RotateSession(ctx context.Context, sessionID, oldHash, newH
 			}
 			return err
 		}
+		now := clock().UTC()
 		if !r.SessionActive(session, now) || session.RefreshTokenHash != oldHash {
 			return ErrNotFound
 		}
@@ -241,7 +254,7 @@ func (r *Repository) RotateSession(ctx context.Context, sessionID, oldHash, newH
 	})
 }
 
-func (r *Repository) TouchSession(ctx context.Context, sessionID string, now time.Time, background ...bool) error {
+func (r *Repository) TouchSession(ctx context.Context, sessionID string, clock func() time.Time, background bool) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var session model.Session
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", sessionID).First(&session).Error; err != nil {
@@ -250,10 +263,11 @@ func (r *Repository) TouchSession(ctx context.Context, sessionID string, now tim
 			}
 			return err
 		}
+		now := clock().UTC()
 		if !r.SessionActive(session, now) {
 			return ErrNotFound
 		}
-		if (len(background) > 0 && background[0]) || !now.After(session.LastSeenAt) {
+		if background || !now.After(session.LastSeenAt) {
 			return nil
 		}
 		return tx.Model(&model.Session{}).Where("id = ?", sessionID).Update("last_seen_at", now).Error

@@ -28,7 +28,7 @@
 
 - 保留现有 admin_sessions、auth_version、revoked_at、登录与操作审计。
 - ExpiresAt 固定在首次登录 + ADMIN_JWT_REFRESH_TTL，另按 CreatedAt 限制既有会话，避免升级后旧 7 天记录绕开新策略。
-- 真实认证 API 请求使用现有 last_seen_at 记录活动，刷新接口不更新 last_seen_at，也不延长绝对到期时间。客户端不会定时刷新；未来添加后台轮询时应避免把保活轮询当用户活动。
+- 真实认证 API 请求使用现有 last_seen_at 记录活动，刷新接口不更新 last_seen_at，也不延长绝对到期时间。任务中心的定时轮询和恢复补查通过 X-Request-Mode 标记 background，继续校验身份及到期时间，跳过活跃时间更新。
 - Access/Refresh 均检查数据库账号及会话和 Redis 会话；Refresh 在数据库会话行锁下原子轮换摘要，不延长会话；若有效会话收到不匹配的 Refresh 摘要，或并发轮换导致旧摘要已变化，会尝试撤销该设备会话，成功则返回 401，撤销/缓存清理失败则返回 503。正常轮换后旧 Access 在原 JWT 有效期内且会话仍有效时可用。主动退出设置 revoked_at、删除 Redis key；禁用/密码/角色变更保留既有数据库 auth_version/会话失效逻辑。数据库拒绝旧 token 即使缓存清理失败，Redis key 自然到期。
 - 首次登录或管理员重置密码后的账号必须先修改密码。后端根据数据库中的 must_change_password 状态，对其他认证管理/业务 API 返回 403 / MUST_CHANGE_PASSWORD；仅允许读取本人及菜单（用于改密页面）、改密、退出。刷新不会解除限制；成功改密按原机制使旧会话失效。前台会员不受此规则影响。
 - 在线列表与账号安全页按实际闲置及绝对时限过滤数据库记录。

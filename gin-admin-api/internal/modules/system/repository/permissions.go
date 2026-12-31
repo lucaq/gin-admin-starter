@@ -66,7 +66,7 @@ func (r *Repository) CreatePermissionNode(ctx context.Context, node *model.Permi
 	})
 }
 
-func (r *Repository) UpdatePermissionNode(ctx context.Context, node model.PermissionNode) error {
+func (r *Repository) UpdatePermissionNode(ctx context.Context, node model.PermissionNode, disable []uint64) error {
 	return r.authority(ctx, func(tx *gorm.DB) error {
 		var current model.PermissionNode
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, node.ID).Error; err != nil {
@@ -81,7 +81,12 @@ func (r *Repository) UpdatePermissionNode(ctx context.Context, node model.Permis
 		}).Error; err != nil {
 			return err
 		}
-		return invalidatePermissionSessions(tx, []uint64{node.ID})
+		if len(disable) > 0 {
+			if err := tx.Model(&model.PermissionNode{}).Where("id IN ?", disable).Update("status", model.StatusDisabled).Error; err != nil {
+				return err
+			}
+		}
+		return invalidatePermissionSessions(tx, append(disable, node.ID))
 	})
 }
 

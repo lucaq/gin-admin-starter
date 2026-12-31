@@ -241,6 +241,18 @@ func (r *Repository) UpdateUserStatus(ctx context.Context, userID, updatedBy uin
 			changed = false
 			return nil
 		}
+		if status == model.UserStatusActive {
+			var roles, jobs []uint64
+			if err := tx.Model(&model.UserRole{}).Where("user_id=?", userID).Pluck("role_id", &roles).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&model.UserJob{}).Where("user_id=?", userID).Pluck("job_id", &jobs).Error; err != nil {
+				return err
+			}
+			if err := validateUserReferences(tx, user.PrimaryDepartmentID, roles, jobs); err != nil {
+				return err
+			}
+		}
 		if user.IsSuperAdmin && status != model.UserStatusActive {
 			if err := protectLastSuperAdmin(tx, userID); err != nil {
 				return err

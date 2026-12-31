@@ -1,5 +1,7 @@
 // Chinese source keys map to their English UI equivalents. Domain data is localized separately.
 export const englishMessages = {
+  "已提交，列表刷新失败，请重新核对":
+    "Saved. Refresh the list to verify the change.",
   "新密码至少需要 {0} 位": "Use at least {0} characters",
   新密码必须同时包含字母和数字: "Include an ASCII letter and a digit",
   未设置: "Not set",

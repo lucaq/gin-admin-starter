@@ -15,6 +15,7 @@ import { useDictionary } from '@/composables/useDictionary'
 type DepartmentTreeNode = DepartmentRecord & { children?: DepartmentTreeNode[] }
 
 const authStore = useAuthStore()
+const passwordMinimum = Number(import.meta.env.VITE_AUTH_PASSWORD_MIN_LENGTH ?? 10)
 const rbacStore = useRbacStore()
 const keyword = ref('')
 const status = ref<UserStatus | ''>('')
@@ -183,8 +184,9 @@ async function changeStatus(row: unknown) {
       t('状态确认'),
       { confirmButtonText: t('确认'), cancelButtonText: t('取消'), type: 'warning' },
     )
-    await rbacStore.setUserStatus(target.id, target.status, target.editRevision)
-    ElMessage.success(t('状态更新成功'))
+    const refreshed = await rbacStore.setUserStatus(target.id, target.status, target.editRevision)
+    if (refreshed) ElMessage.success(t('状态更新成功'))
+    else ElMessage.warning(t('已提交，列表刷新失败，请重新核对'))
   } catch (error) {
     await rbacStore.loadCoreData(true)
     if (error instanceof Error) ElMessage.error(error.message)
@@ -221,13 +223,14 @@ async function resetPassword(row: unknown) {
         confirmButtonText: t('确认'),
         cancelButtonText: t('取消'),
         inputType: 'password',
-        inputPlaceholder: t('至少 10 位，并同时包含字母和数字'),
+        inputPlaceholder: t('新密码至少需要 {0} 位', passwordMinimum),
         inputValidator: (value) => passwordRuleError(value) ?? true,
         type: 'warning',
       },
     )
-    await rbacStore.resetUserPassword(target.id, value, target.editRevision)
-    ElMessage.success(t('密码已重置，该用户的旧会话已失效'))
+    const refreshed = await rbacStore.resetUserPassword(target.id, value, target.editRevision)
+    if (refreshed) ElMessage.success(t('密码已重置，该用户的旧会话已失效'))
+    else ElMessage.warning(t('已提交，列表刷新失败，请重新核对'))
   } catch (error) {
     if (error instanceof Error) ElMessage.error(error.message)
   }
@@ -439,7 +442,7 @@ onMounted(() => {
                 type="password"
                 show-password
                 autocomplete="new-password"
-                :placeholder="t('至少 10 位，并同时包含字母和数字')" /></el-form-item
+                :placeholder="t('新密码至少需要 {0} 位', passwordMinimum)" /></el-form-item
           ></el-col>
           <el-col :xs="24" :sm="12"
             ><el-form-item :label="t('电话')" prop="phone"

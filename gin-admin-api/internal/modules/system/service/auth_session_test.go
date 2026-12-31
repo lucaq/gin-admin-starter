@@ -88,7 +88,7 @@ func TestAdminSessionPolicyAndCache(t *testing.T) {
 	expect(e, ErrSessionInvalid)
 	_, e = svc.Refresh(ctx, refresh)
 	expect(e, ErrSessionInvalid)
-	access, refresh = create("absolute", now.Add(24*time.Hour-time.Minute), now)
+	access, refresh = create("absolute-boundary", now.Add(24*time.Hour-time.Minute), now)
 	at = now.Add(24 * time.Hour)
 	_, e = svc.Authenticate(ctx, access, true)
 	expect(e, ErrSessionInvalid)

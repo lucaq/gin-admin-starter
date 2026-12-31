@@ -110,7 +110,7 @@ func New() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	center := &taskcenter.Center{DB: db, Auth: authorization, Audit: auditService, Writes: cfg.JobsEnabled && cfg.TaskWrites, Scheduling: cfg.TaskScheduler}
+	center := &taskcenter.Center{SessionActive: repository.SessionActive, DB: db, Auth: authorization, Audit: auditService, Writes: cfg.JobsEnabled && cfg.TaskWrites, Scheduling: cfg.TaskScheduler}
 	if err = configureCenter(center, cfg); err != nil {
 		return nil, err
 	}

@@ -17,12 +17,14 @@ import (
 	"gorm.io/gorm"
 
 	"gin-admin-api/internal/modules/jobs"
+	"gin-admin-api/internal/modules/system/model"
 	"gin-admin-api/internal/modules/system/repository"
 	"gin-admin-api/internal/modules/system/service"
 	"gin-admin-api/internal/platform/authz"
 	"gin-admin-api/internal/platform/scheduler"
 	"gin-admin-api/internal/transport/http/middleware"
 	"gin-admin-api/internal/transport/http/response"
+	"gorm.io/gorm/clause"
 )
 
 type Key struct {
@@ -54,6 +56,7 @@ type Consumer struct {
 }
 type PlanKey struct{ Name, Scope string }
 type Center struct {
+	SessionActive      func(model.Session, time.Time) bool
 	DB                 *gorm.DB
 	Auth               *authz.Enforcer
 	Audit              *service.AuditService
@@ -110,7 +113,7 @@ func (s *session) authorize() error {
 	var u struct{ IsSuperAdmin bool }
 	s.scopes = nil
 	if s.Auth != nil && !s.Auth.Ready() {
-		return errDenied
+		return repository.ErrAuthorizationUnavailable
 	}
 	sqlText := "SELECT u.is_super_admin FROM admin_users u JOIN admin_departments d ON d.id=u.primary_department_id WHERE d.status='ENABLED' AND u.id=? AND u.status='ACTIVE' AND u.deleted_at IS NULL AND NOT u.must_change_password"
 	args := []any{s.uid}
@@ -128,6 +131,15 @@ func (s *session) authorize() error {
 	}
 	if r.RowsAffected != 1 {
 		return errDenied
+	}
+	if s.guard && s.sessionID != "" {
+		var active model.Session
+		if err := s.db.Clauses(clause.Locking{Strength: "SHARE"}).Where("id=?", s.sessionID).First(&active).Error; err != nil {
+			return err
+		}
+		if s.SessionActive == nil || !s.SessionActive(active, time.Now().UTC()) {
+			return repository.ErrActorExpired
+		}
 	}
 	s.super = u.IsSuperAdmin
 	if s.super {
@@ -270,6 +282,8 @@ func (b *Center) handle(resource, op string) gin.HandlerFunc {
 func reject(c *gin.Context, err error) {
 	status, code := 503, "TASK_UNAVAILABLE"
 	switch {
+	case errors.Is(err, repository.ErrActorExpired):
+		status, code = 401, "SESSION_INVALID"
 	case errors.Is(err, repository.ErrAuthorizationChanged):
 		status, code = 409, "AUTHORIZATION_CHANGED"
 	case errors.Is(err, repository.ErrAuthorizationUnavailable):

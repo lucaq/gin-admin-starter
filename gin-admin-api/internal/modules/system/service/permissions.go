@@ -138,7 +138,11 @@ func (s *PermissionService) Update(ctx context.Context, id uint64, input Permiss
 	if err := s.preventCycle(ctx, id, node.ParentID); err != nil {
 		return ChangeResult[PermissionNodeDTO]{}, err
 	}
-	if err := s.repository.UpdatePermissionNode(ctx, node); err != nil {
+	var disable []uint64
+	if node.Status == model.StatusDisabled {
+		disable = DescendantIDs(allNodes, id)
+	}
+	if err := s.repository.UpdatePermissionNode(ctx, node, disable); err != nil {
 		return ChangeResult[PermissionNodeDTO]{}, err
 	}
 	return s.changedNode(ctx, id)
@@ -245,6 +249,22 @@ func (s *PermissionService) validatedNode(ctx context.Context, exceptID uint64, 
 		parent, err := s.repository.PermissionNodeByID(ctx, input.ParentID)
 		if err != nil || parent.Type == model.PermissionAction {
 			return model.PermissionNode{}, ErrValidation
+		}
+		if status == model.StatusEnabled {
+			seen := map[uint64]bool{}
+			for {
+				if parent.Status != model.StatusEnabled || seen[parent.ID] {
+					return model.PermissionNode{}, ErrValidation
+				}
+				seen[parent.ID] = true
+				if parent.ParentID == nil {
+					break
+				}
+				parent, err = s.repository.PermissionNodeByID(ctx, *parent.ParentID)
+				if err != nil {
+					return model.PermissionNode{}, ErrValidation
+				}
+			}
 		}
 		node.ParentID = &input.ParentID
 	}

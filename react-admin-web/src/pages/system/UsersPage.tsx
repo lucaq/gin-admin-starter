@@ -293,12 +293,13 @@ export default function UsersPage() {
             checked={value === "ACTIVE"}
             onChange={async (checked) => {
               try {
-                await setUserStatus(
+                const refreshed = await setUserStatus(
                   row.id,
                   checked ? "ACTIVE" : "DISABLED",
                   row.editRevision,
                 );
-                message.success(t("用户状态已更新"));
+                if (refreshed) message.success(t("用户状态已更新"));
+                else message.warning(t("已提交，列表刷新失败，请重新核对"));
               } catch (error) {
                 message.error(apiMessage(error));
               }
@@ -638,12 +639,14 @@ export default function UsersPage() {
           if (!resetTarget) return;
           setSaving(true);
           try {
-            await resetUserPassword(
+            const refreshed = await resetUserPassword(
               resetTarget.id,
               password,
               resetTarget.editRevision,
             );
-            message.success(t("密码已重置"));
+            if (refreshed) message.success(t("密码已重置"));
+            else message.warning(t("已提交，列表刷新失败，请重新核对"));
+            resetForm.resetFields();
             setResetTarget(null);
           } catch (error) {
             resetForm.resetFields();

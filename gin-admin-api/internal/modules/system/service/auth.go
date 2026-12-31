@@ -148,9 +148,6 @@ func (s *AdminAuthService) Login(ctx context.Context, username, password string,
 		_ = s.recordLogin(ctx, &user.ID, username, client, false, "invalid credentials")
 		return Bootstrap{}, ErrInvalidCredentials
 	}
-	if err := s.repository.RecordSuccessfulLogin(ctx, user.ID, now); err != nil {
-		return Bootstrap{}, err
-	}
 	user.FailedLoginCount = 0
 	user.LockedUntil = nil
 	user.LastLoginAt = &now
@@ -168,8 +165,11 @@ func (s *AdminAuthService) Login(ctx context.Context, username, password string,
 		AuthVersion: user.AuthVersion, Device: client.Device, IPAddress: client.IPAddress,
 		UserAgent: client.UserAgent, ExpiresAt: refreshExpiresAt, LastSeenAt: now,
 	}
-	if err := s.repository.CreateSession(ctx, &session); err != nil {
-		return Bootstrap{}, err
+	if err := s.repository.CompleteLogin(ctx, user, &session, s.now); err != nil {
+		if errors.Is(err, repository.ErrActorExpired) || errors.Is(err, repository.ErrNotFound) {
+			return Bootstrap{}, ErrAccountUnavailable
+		}
+		return Bootstrap{}, ErrSessionUnavailable
 	}
 	if s.sessions != nil {
 		if err := s.sessions.Put(ctx, session.ID, user.ID, time.Until(session.ExpiresAt)); err != nil {
@@ -253,7 +253,7 @@ func (s *AdminAuthService) Authenticate(ctx context.Context, rawToken string, ba
 	if err := s.checkCache(ctx, session); err != nil {
 		return AdminPrincipal{}, err
 	}
-	if err := s.repository.TouchSession(ctx, session.ID, s.now().UTC(), background...); err != nil {
+	if err := s.repository.TouchSession(ctx, session.ID, s.now, len(background) > 0 && background[0]); err != nil {
 		return AdminPrincipal{}, sessionLookupError(err)
 	}
 	return AdminPrincipal{User: user, SessionID: session.ID}, nil
@@ -305,7 +305,7 @@ func (s *AdminAuthService) Refresh(ctx context.Context, rawRefreshToken string) 
 	if err != nil {
 		return TokenPair{}, ErrSessionUnavailable
 	}
-	if err := s.repository.RotateSession(ctx, session.ID, oldHash, newHash, s.now().UTC()); err != nil {
+	if err := s.repository.RotateSession(ctx, session.ID, oldHash, newHash, s.now); err != nil {
 		if !errors.Is(err, repository.ErrNotFound) {
 			return TokenPair{}, ErrSessionUnavailable
 		}

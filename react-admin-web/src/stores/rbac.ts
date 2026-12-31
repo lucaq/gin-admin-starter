@@ -37,13 +37,13 @@ interface RbacStore {
     id: number,
     status: UserStatus,
     revision: string | undefined,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   deleteUser: (id: number, revision: string | undefined) => Promise<void>;
   resetUserPassword: (
     id: number,
     newPassword: string,
     revision: string | undefined,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   saveRole: (record: RoleRecord) => Promise<RoleRecord>;
   deleteRole: (id: number) => Promise<void>;
   updateRolePermissions: (
@@ -171,7 +171,13 @@ export const useRbacStore = create<RbacStore>((set, get) => ({
 
   setUserStatus: async (id, status, revision) => {
     await adminApi.setUserStatus(id, status, revision);
-    await get().loadCoreData(true);
+    try {
+      const users = await adminApi.listUsers();
+      set((state) => ({ data: { ...state.data, users } }));
+      return true;
+    } catch {
+      return false;
+    }
   },
   deleteUser: async (id, revision) => {
     await adminApi.deleteUser(id, revision);
@@ -185,7 +191,13 @@ export const useRbacStore = create<RbacStore>((set, get) => ({
 
   resetUserPassword: async (id, password, revision) => {
     await adminApi.resetUserPassword(id, password, revision);
-    await get().loadCoreData(true);
+    try {
+      const users = await adminApi.listUsers();
+      set((state) => ({ data: { ...state.data, users } }));
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   saveRole: async (record) => {

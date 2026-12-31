@@ -32,6 +32,7 @@ type Mutation struct {
 	AuthVersion uint64
 	committed   bool
 	bootstrap   bool
+	unknown     bool
 }
 
 func (m *Mutation) critical() bool {
@@ -44,6 +45,7 @@ func (m *Mutation) critical() bool {
 		return false
 	}
 }
+func (m *Mutation) Unknown() bool   { return m.unknown }
 func (m *Mutation) Committed() bool { return m.committed }
 func WithMutation(ctx context.Context, m *Mutation) context.Context {
 	return context.WithValue(ctx, mutationKey{}, m)
@@ -183,6 +185,9 @@ func (r *Repository) change(ctx context.Context, changed *bool, target uint64, f
 		return nil
 	})
 	if completed && err != nil {
+		if m != nil {
+			m.unknown = true
+		}
 		return ErrCommitUnknown
 	}
 	if err == nil && m != nil && m.critical() {

@@ -1,4 +1,5 @@
 export default {
+  '已提交，列表刷新失败，请重新核对': 'Saved. Refresh the list to verify the change.',
   配色: 'Color palette',
   密码: 'Password',
   验证码: 'CAPTCHA',

@@ -10,7 +10,19 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/api ./cmd/api
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM build AS build-worker
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/worker ./cmd/worker
+
+FROM gcr.io/distroless/static-debian12:nonroot AS worker
+WORKDIR /app
+ENV APP_ENV=production
+COPY --from=build-worker /out/worker /app/worker
+USER nonroot:nonroot
+ENTRYPOINT ["/app/worker"]
+
+FROM gcr.io/distroless/static-debian12:nonroot AS api
 WORKDIR /app
 # Container listens internally; publish only to the trusted host/reverse proxy.
 ENV APP_ENV=production APP_HTTP_ADDR=:8080

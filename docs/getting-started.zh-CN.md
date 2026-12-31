@@ -4,6 +4,8 @@
 
 除非命令明确切换目录，本文默认在仓库根目录执行。React 和 Vue 管理端任选其一，也能同时使用，两者连接同一后台 API。
 
+异步任务默认关闭，独立启动和示例见 [Worker 使用指南](worker.zh-CN.md)。
+
 ## 1. Docker Compose 本地开发
 
 需要 Docker Desktop 或 Docker Engine + Compose v2、Make、POSIX shell 和 OpenSSL；Windows 可使用 WSL。启动项目之前请确认 Docker 已运行。

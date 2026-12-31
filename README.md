@@ -175,6 +175,7 @@ Install frontend dependencies with `pnpm install --frozen-lockfile` in each fron
 | [Getting started](docs/getting-started.md) | Compose, native development, environment configuration, migrations, customization, deployment guidance |
 | [中文使用指南](docs/getting-started.zh-CN.md) | Chinese setup and development guide |
 | [Architecture](docs/architecture.md) | HTTP boundaries, backend modules, authorization, session rules, data model |
+| [Background jobs and scheduling](docs/worker.md) | Optional Worker, durable tasks, Cron and recovery |
 | [Frontend guide](docs/frontend.md) | Choosing and extending the React or Vue implementation |
 | [Localization](docs/i18n.md) | Locale preferences, translating built-in labels and maintaining the shared catalog |
 | [Admin OpenAPI](gin-admin-api/api/openapi/admin.yaml) · [App OpenAPI](gin-admin-api/api/openapi/app.yaml) | API contracts |

@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"gin-admin-api/internal/config"
+	"gin-admin-api/internal/modules/jobs"
 	"gin-admin-api/internal/modules/member"
 	"gin-admin-api/internal/modules/system/handler"
 	"gin-admin-api/internal/modules/system/repository"
@@ -28,13 +29,15 @@ import (
 )
 
 type App struct {
-	config config.Config
-	log    *slog.Logger
-	server *http.Server
-	db     *gorm.DB
-	redis  *redis.Client
-	health *health.Checker
-	authz  *authz.Enforcer
+	Queue    jobs.Queue
+	notifier *redis.Client
+	config   config.Config
+	log      *slog.Logger
+	server   *http.Server
+	db       *gorm.DB
+	redis    *redis.Client
+	health   *health.Checker
+	authz    *authz.Enforcer
 }
 
 func New() (*App, error) {
@@ -53,18 +56,35 @@ func New() (*App, error) {
 		_ = database.Close(db)
 		return nil, err
 	}
+	var notifier *redis.Client
+	if cfg.JobsEnabled {
+		notifier = cache.WorkerClient(cfg.Redis)
+		if err = jobs.BindStream(db, notifier, cfg.Redis.KeyPrefix); err != nil {
+			_ = notifier.Close()
+			_ = redisClient.Close()
+			_ = database.Close(db)
+			return nil, err
+		}
+	}
+	queue := jobs.NewQueue(db, cfg.JobsEnabled)
+	initialized := false
+	defer func() {
+		if !initialized {
+			if notifier != nil {
+				_ = notifier.Close()
+			}
+			_ = redisClient.Close()
+			_ = database.Close(db)
+		}
+	}()
 	healthChecker := health.New(db, redisClient)
 	authorization, err := authz.New(db)
 	if err != nil {
-		_ = redisClient.Close()
-		_ = database.Close(db)
 		return nil, err
 	}
 	repository := repository.New(db, cfg.Admin.Auth)
 	authorizationService := service.NewAuthorizationService(repository, authorization)
 	if err := authorizationService.Rebuild(ctx); err != nil {
-		_ = redisClient.Close()
-		_ = database.Close(db)
 		return nil, err
 	}
 	adminSessionStore := platformsession.NewStore(redisClient, cfg.Redis.KeyPrefix+"admin:")
@@ -87,8 +107,6 @@ func New() (*App, error) {
 	auditService := service.NewAuditService(repository)
 	memberAuth, err := member.NewService(db, platformauth.NewTokenManager(cfg.MemberJWT), platformsession.NewMemberStore(redisClient, cfg.Redis.KeyPrefix+"app:"), cfg.MemberJWT)
 	if err != nil {
-		_ = redisClient.Close()
-		_ = database.Close(db)
 		return nil, err
 	}
 	router, err := httptransport.NewRouter(cfg, log, healthChecker, httptransport.Dependencies{
@@ -101,17 +119,18 @@ func New() (*App, error) {
 		},
 	})
 	if err != nil {
-		_ = redisClient.Close()
-		_ = database.Close(db)
 		return nil, err
 	}
+	initialized = true
 	return &App{
-		config: cfg,
-		log:    log,
-		db:     db,
-		redis:  redisClient,
-		health: healthChecker,
-		authz:  authorization,
+		Queue:    queue,
+		notifier: notifier,
+		config:   cfg,
+		log:      log,
+		db:       db,
+		redis:    redisClient,
+		health:   healthChecker,
+		authz:    authorization,
 		server: &http.Server{
 			Addr:              cfg.App.HTTPAddr,
 			Handler:           router,
@@ -135,6 +154,9 @@ func (a *App) Run(ctx context.Context) error {
 		errorsChannel <- nil
 	}()
 
+	if a.notifier != nil {
+		defer a.notifier.Close()
+	}
 	select {
 	case err := <-errorsChannel:
 		return err

@@ -30,6 +30,8 @@ Run `admin-bootstrap` only once per database. Skip `make init` if you already ha
 
 Default URLs: Vue `http://localhost:5173`, React `http://localhost:5174`, API `http://localhost:8080`. The local ports all bind to `127.0.0.1`. Frontend development servers proxy `/api` requests to the backend. Air and Vite reload changes during local development.
 
+For optional background work, see [Worker setup and examples](worker.md). The API alone never starts a worker.
+
 ### Common commands
 
 | Command | Purpose |

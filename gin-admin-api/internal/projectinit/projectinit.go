@@ -235,7 +235,7 @@ func Execute(root string, options Options) (Result, error) {
 			continue
 		}
 		updated := replaceTemplateValues(string(content), options)
-		if filepath.Clean(path) == filepath.Clean(workspaceComposePath) {
+		if filepath.Clean(path) == filepath.Clean(workspaceComposePath) || path == filepath.Join(filepath.Dir(absoluteRoot), "compose.worker.yaml") {
 			updated = replaceWorkspaceComposeValues(string(content), options)
 		}
 		if updated == string(content) {
@@ -272,6 +272,10 @@ func workspaceConfigFiles(backendRoot string) []string {
 		return nil
 	}
 	paths := []string{composePath}
+	worker := filepath.Join(workspaceRoot, "compose.worker.yaml")
+	if info, err := os.Lstat(worker); err == nil && info.Mode().IsRegular() {
+		paths = append(paths, worker)
+	}
 	environmentPath := filepath.Join(workspaceRoot, ".env.example")
 	info, err := os.Lstat(environmentPath)
 	if err == nil && info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {

@@ -512,3 +512,170 @@ FROM admin_permission_nodes
 WHERE route_name = 'SystemDictionaries'
    OR permission_code IN ('dict:list', 'dict:add', 'dict:edit', 'dict:del');
 */
+
+-- ===== 09  后续变更（按迁移顺序） =====
+
+-- 迁移 00006
+-- 来源 00006_jobs.sql
+/*
+-- 时间为 Unix 微秒，比较一律使用 MySQL 主库时钟。身份域隔离，标识与业务键区分大小写。
+CREATE TABLE job_operations (
+    id VARCHAR(40) PRIMARY KEY,
+    domain VARCHAR(64) NOT NULL,
+    subject VARCHAR(191) NOT NULL,
+    action VARCHAR(64) NOT NULL,
+    key_hash BINARY(32) NOT NULL,
+    fingerprint BINARY(32) NOT NULL,
+    rules_version SMALLINT UNSIGNED NOT NULL,
+    request_id VARCHAR(128) NOT NULL,
+    target VARCHAR(191) NOT NULL,
+    version VARCHAR(191) NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    result VARCHAR(191) NOT NULL DEFAULT '',
+    accepted_at BIGINT NOT NULL,
+    deadline BIGINT NULL,
+    finished_at BIGINT NULL,
+    UNIQUE KEY uq_operation (domain, subject, action, key_hash),
+    KEY ix_target (domain, subject, target, accepted_at),
+    KEY ix_deadline (finished_at, deadline),
+    KEY ix_trace (request_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+-- 空类型为共享总并发预算。可按具体类型追加限额、暂停新受理，已受理义务继续处理。
+CREATE TABLE job_limits (
+    kind VARCHAR(64) PRIMARY KEY,
+    concurrency INT UNSIGNED NOT NULL,
+    paused BOOLEAN NOT NULL DEFAULT FALSE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+INSERT INTO job_limits (kind, concurrency) VALUES ('', 8);
+
+-- 可领任务与当前租约。
+CREATE TABLE jobs (
+    id VARCHAR(40) PRIMARY KEY,
+    operation_id VARCHAR(40) NOT NULL,
+    kind VARCHAR(64) NOT NULL,
+    format INT UNSIGNED NOT NULL,
+    target VARCHAR(191) NOT NULL,
+    version VARCHAR(191) NOT NULL,
+    capability VARCHAR(128) NOT NULL DEFAULT '' COMMENT '能力及资源范围，空值为通用任务',
+    durable BOOLEAN NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    result VARCHAR(191) NOT NULL DEFAULT '',
+    reason VARCHAR(64) NOT NULL DEFAULT '',
+    ready_at BIGINT NULL COMMENT '下一次可领时间，执行中为租约截止，暂停和终态为空',
+    holder VARCHAR(40) NOT NULL DEFAULT '',
+    generation BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    executions INT UNSIGNED NOT NULL DEFAULT 0,
+    external_id VARCHAR(191) NULL COMMENT '可能已外发，只能按此标识查单',
+    UNIQUE KEY uq_work (operation_id, kind, target),
+    KEY ix_schedule (kind, format, capability, ready_at, id),
+    KEY ix_running (status, ready_at, kind),
+    CONSTRAINT fk_job_operation FOREIGN KEY (operation_id) REFERENCES job_operations(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+-- 每次领取单独保留执行和外发证据。
+CREATE TABLE job_attempts (
+    job_id VARCHAR(40) NOT NULL,
+    generation BIGINT UNSIGNED NOT NULL,
+    holder VARCHAR(40) NOT NULL,
+    started_at BIGINT NOT NULL,
+    execution_at BIGINT NULL COMMENT '仅实际执行占用预算，查单和空领取不计',
+    intent_at BIGINT NULL,
+    external_id VARCHAR(191) NULL,
+    finished_at BIGINT NULL,
+    outcome VARCHAR(24) NOT NULL,
+    reason VARCHAR(64) NOT NULL DEFAULT '',
+    PRIMARY KEY (job_id, generation),
+    KEY ix_external (external_id),
+    CONSTRAINT fk_attempt_job FOREIGN KEY (job_id) REFERENCES jobs(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+-- 同事务写入的事实事件。
+CREATE TABLE outbox_events (
+    id VARCHAR(40) PRIMARY KEY,
+    operation_id VARCHAR(40) NOT NULL,
+    kind VARCHAR(64) NOT NULL,
+    format INT UNSIGNED NOT NULL,
+    target VARCHAR(191) NOT NULL,
+    revision BIGINT UNSIGNED NOT NULL,
+    occurred_at BIGINT NOT NULL,
+    UNIQUE KEY uq_fact (kind, target, revision),
+    CONSTRAINT fk_event_operation FOREIGN KEY (operation_id) REFERENCES job_operations(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+-- 每个接收者独立排期，消费时短事务锁行，回滚或断开后自动释放。
+CREATE TABLE event_deliveries (
+    event_id VARCHAR(40) NOT NULL,
+    consumer VARCHAR(64) NOT NULL,
+    attempts INT UNSIGNED NOT NULL DEFAULT 0,
+    ready_at BIGINT NULL,
+    reason VARCHAR(64) NOT NULL DEFAULT '',
+    PRIMARY KEY (event_id, consumer),
+    KEY ix_delivery (consumer, ready_at, event_id),
+    CONSTRAINT fk_delivery_event FOREIGN KEY (event_id) REFERENCES outbox_events(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+-- 本地业务变更与去重回执一起提交。
+CREATE TABLE event_receipts (
+    event_id VARCHAR(40) NOT NULL,
+    consumer VARCHAR(64) NOT NULL,
+    processed_at BIGINT NOT NULL,
+    PRIMARY KEY (event_id, consumer),
+    CONSTRAINT fk_receipt_delivery FOREIGN KEY (event_id, consumer) REFERENCES event_deliveries(event_id, consumer)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+*/
+
+-- 迁移 00007
+-- 来源 00007_scheduler.sql
+/*
+-- 定义由代码注册，重启只校验定义，不覆盖启停和进度。时间使用写库 Unix 微秒。
+CREATE TABLE scheduled_tasks (
+    name VARCHAR(96) NOT NULL,
+    scope_key VARCHAR(191) NOT NULL,
+    definition_hash BINARY(32) NOT NULL,
+    schedule_spec VARCHAR(128) NOT NULL,
+    timezone VARCHAR(96) NOT NULL,
+    misfire VARCHAR(16) NOT NULL,
+    conflicted BOOLEAN NOT NULL DEFAULT FALSE COMMENT '定义冲突时所有实例停调，需显式迁移恢复',
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    last_at BIGINT NULL,
+    next_at BIGINT NULL COMMENT '停用期间为空，恢复时从下一周期开始',
+    PRIMARY KEY (name, scope_key),
+    KEY ix_due_plan (enabled, next_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+-- 触发与实际执行分开记录。合并补偿时保留覆盖区间。
+CREATE TABLE scheduled_task_runs (
+    name VARCHAR(96) NOT NULL,
+    scope_key VARCHAR(191) NOT NULL,
+    planned_at BIGINT NOT NULL,
+    range_start BIGINT NOT NULL,
+    triggered_at BIGINT NOT NULL,
+    trigger_reason VARCHAR(24) NOT NULL,
+    worker_id VARCHAR(40) NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    operation_id VARCHAR(40) NULL,
+    finished_at BIGINT NULL,
+    PRIMARY KEY (name, scope_key, planned_at),
+    KEY ix_run_time (triggered_at),
+    FOREIGN KEY (name, scope_key) REFERENCES scheduled_tasks(name, scope_key),
+    FOREIGN KEY (operation_id) REFERENCES job_operations(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+-- 每次启动一份心跳，离线判断仅用于观测，不授予执行权。
+CREATE TABLE worker_instances (
+    id VARCHAR(40) PRIMARY KEY,
+    version VARCHAR(96) NOT NULL,
+    capabilities JSON NOT NULL,
+    scheduler_role VARCHAR(24) NOT NULL,
+    concurrency INT UNSIGNED NOT NULL,
+    active_slots INT UNSIGNED NOT NULL,
+    wake_mode VARCHAR(16) NOT NULL,
+    started_at BIGINT NOT NULL,
+    heartbeat_at BIGINT NOT NULL,
+    heartbeat_interval BIGINT NOT NULL,
+    stopped_at BIGINT NULL,
+    stale_at BIGINT GENERATED ALWAYS AS (heartbeat_at + 3 * heartbeat_interval) STORED,
+    KEY ix_heartbeat (heartbeat_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+*/

@@ -72,3 +72,10 @@ init-project:
 	go run ./cmd/init-project --module "$(MODULE)" --name "$(NAME)" --database-name "$(DATABASE_NAME)" --redis-prefix "$(REDIS_PREFIX)" $(if $(filter 1 true yes,$(DRY_RUN)),--dry-run,)
 
 check: fmt-check vet test build
+
+.PHONY: run-worker
+run-worker:
+	@test -f "$(ENV_FILE_PATH)" || { echo 'Set ENV_FILE to the worker configuration'; exit 1; }
+	@set -a; . "$(ENV_FILE_PATH)"; set +a; \
+	d=$$(mktemp -d); trap 'rm -f "$$d/worker"; rmdir "$$d"' EXIT; \
+	go build -o "$$d/worker" ./cmd/worker && "$$d/worker"

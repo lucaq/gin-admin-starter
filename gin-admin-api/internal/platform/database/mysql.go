@@ -13,14 +13,36 @@ import (
 	"gin-admin-api/internal/config"
 )
 
-type logWriter struct{ log *slog.Logger }
+// Driver messages may include values even with parameterized SQL logging.
+// Retain duration and category without formatting queries or driver errors.
+type dbLogger struct {
+	log   *slog.Logger
+	level logger.LogLevel
+}
 
-func (w logWriter) Printf(format string, args ...interface{}) {
-	w.log.Warn(fmt.Sprintf(format, args...))
+func (l dbLogger) LogMode(level logger.LogLevel) logger.Interface { l.level = level; return l }
+func (l dbLogger) Info(context.Context, string, ...any)           {}
+func (l dbLogger) Warn(ctx context.Context, _ string, _ ...any) {
+	if l.level >= logger.Warn {
+		l.log.WarnContext(ctx, "database warning")
+	}
+}
+func (l dbLogger) Error(ctx context.Context, _ string, _ ...any) {
+	if l.level >= logger.Error {
+		l.log.ErrorContext(ctx, "database error")
+	}
+}
+func (l dbLogger) Trace(ctx context.Context, start time.Time, _ func() (string, int64), err error) {
+	elapsed := time.Since(start)
+	if err != nil && l.level >= logger.Error {
+		l.log.WarnContext(ctx, "database statement failed", "duration", elapsed)
+	} else if elapsed > time.Second && l.level >= logger.Warn {
+		l.log.WarnContext(ctx, "slow database statement", "duration", elapsed)
+	}
 }
 
 func Open(ctx context.Context, cfg config.DatabaseConfig, log *slog.Logger) (*gorm.DB, error) {
-	gormLogger := logger.New(logWriter{log}, logger.Config{SlowThreshold: time.Second, LogLevel: logger.Warn, ParameterizedQueries: true, Colorful: false})
+	gormLogger := dbLogger{log, logger.Warn}
 	db, err := gorm.Open(mysql.Open(cfg.DSN), &gorm.Config{
 		Logger:                                   gormLogger,
 		DisableForeignKeyConstraintWhenMigrating: true,

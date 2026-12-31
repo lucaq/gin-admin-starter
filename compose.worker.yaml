@@ -1,0 +1,54 @@
+x-resources: &resources
+  DB_DSN: "${COMPOSE_DB_DSN:-${COMPOSE_MYSQL_USER:-gin_admin}:${COMPOSE_MYSQL_PASSWORD:-}@tcp(mysql:3306)/${COMPOSE_MYSQL_DATABASE:-gin_admin}?charset=utf8mb4&parseTime=true&loc=UTC}"
+  DB_MAX_OPEN_CONNS: "${DB_MAX_OPEN_CONNS:-50}"
+  DB_MAX_IDLE_CONNS: "${DB_MAX_IDLE_CONNS:-10}"
+  DB_CONN_MAX_LIFETIME: "${DB_CONN_MAX_LIFETIME:-30m}"
+  DB_CONN_MAX_IDLE_TIME: "${DB_CONN_MAX_IDLE_TIME:-5m}"
+  REDIS_ADDR: "${COMPOSE_REDIS_ADDR:-redis:6379}"
+  REDIS_USERNAME: "${COMPOSE_REDIS_USERNAME:-}"
+  REDIS_PASSWORD: "${COMPOSE_REDIS_PASSWORD:?Run ./scripts/init-env.sh and configure Redis password}"
+  REDIS_DB: "${COMPOSE_REDIS_DB:-0}"
+  REDIS_KEY_PREFIX: "${REDIS_KEY_PREFIX:-gin_admin:}"
+
+# Standalone worker uses an already migrated writer. Do not mount API secrets.
+services:
+  worker:
+    build:
+      context: ./gin-admin-api
+      dockerfile: Dockerfile.dev
+      target: worker-dev
+    working_dir: /app
+    init: true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Keep image caches private. Parallel replicas must not populate the same cold volume.
+    volumes:
+      - ./gin-admin-api/cmd:/app/cmd:ro
+      - ./gin-admin-api/internal:/app/internal:ro
+      - ./gin-admin-api/go.mod:/app/go.mod:ro
+      - ./gin-admin-api/go.sum:/app/go.sum:ro
+    environment:
+      <<: *resources
+      APP_ENV: development
+      JOBS_ENABLED: "true"
+      WORKER_CONCURRENCY: "${WORKER_CONCURRENCY:-2}"
+      WORKER_IDLE_INTERVAL: "${WORKER_IDLE_INTERVAL:-30s}"
+      WORKER_POLL_INTERVAL: "${WORKER_POLL_INTERVAL:-500ms}"
+      WORKER_LEASE_TTL: "${WORKER_LEASE_TTL:-30s}"
+      WORKER_TASK_TIMEOUT: "${WORKER_TASK_TIMEOUT:-5m}"
+      WORKER_HEARTBEAT_INTERVAL: "${WORKER_HEARTBEAT_INTERVAL:-15s}"
+      WORKER_SHUTDOWN_TIMEOUT: "${WORKER_SHUTDOWN_TIMEOUT:-30s}"
+      WORKER_CAPABILITIES: "${WORKER_CAPABILITIES:-}"
+      SCHEDULER_ENABLED: "${SCHEDULER_ENABLED:-false}"
+      SCHEDULER_TIMEZONE: "${SCHEDULER_TIMEZONE:-UTC}"
+      SCHEDULER_LEASE_TTL: "${SCHEDULER_LEASE_TTL:-9s}"
+      SCHEDULER_RENEW_INTERVAL: "${SCHEDULER_RENEW_INTERVAL:-1500ms}"
+      WORKER_EXAMPLES_ENABLED: "${WORKER_EXAMPLES_ENABLED:-false}"
+    command: ["sh", "-ec", "go build -o /tmp/worker ./cmd/worker && exec /tmp/worker"]
+    stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD-SHELL", "test -x /tmp/worker && pidof worker >/dev/null"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 90s

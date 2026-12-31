@@ -38,6 +38,7 @@ retain their own licenses.
 | [glebarez/sqlite](https://github.com/glebarez/sqlite) | 1.11.0 | MIT |
 | [Go MySQL Driver](https://github.com/go-sql-driver/mysql/tree/v1.9.3) | 1.9.3 | MPL-2.0 |
 | [golang-jwt/jwt](https://github.com/golang-jwt/jwt) | 5.3.1 | MIT |
+| [cron v3](https://github.com/robfig/cron/tree/v3.0.1) | 3.0.1 | MIT |
 | [Goose](https://github.com/pressly/goose) | 3.27.1 | MIT |
 | [go-redis](https://github.com/redis/go-redis) | 9.21.0 | BSD-2-Clause |
 | [Go x/crypto](https://go.googlesource.com/crypto) | 0.60.0 | BSD-3-Clause |

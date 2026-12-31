@@ -93,7 +93,7 @@ Source: [token signing](../gin-admin-api/internal/platform/auth/token.go), [admi
 
 ## Database lifecycle
 
-MySQL is initialized and upgraded through five versioned [Goose migrations](../gin-admin-api/migrations). They cover the core administrative schema and policy projection, system seed data, monitoring permissions, dictionaries, and the member account table. The member session store intentionally does not create a MySQL member-session table.
+MySQL is initialized and upgraded through versioned [Goose migrations](../gin-admin-api/migrations). They cover the core administrative schema and policy projection, system seed data, monitoring permissions, dictionaries, the member account table, durable jobs and scheduling. The [optional Worker](worker.md) runs in a separate process. The member session store intentionally does not create a MySQL member-session table.
 
 Use `make migrate-up` and `make migrate-status` in the backend (or the documented Compose commands). Goose tracks applied migration versions, so do not combine, renumber, or rewrite already released migrations. Add a new numbered migration for schema changes. Create the first administrator explicitly after migration; seed data does not constitute a default administrator password.
 

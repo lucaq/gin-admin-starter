@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM golang:1.26.12-alpine
+FROM golang:1.26.12-alpine AS development
 
 WORKDIR /app
 ENV APP_ENV=development APP_HTTP_ADDR=:8080
@@ -8,9 +8,18 @@ RUN apk add --no-cache ca-certificates curl git \
     && go install github.com/air-verse/air@v1.67.3
 
 COPY go.mod go.sum ./
-RUN go mod download
+# Reuse verified modules from production builds, copying only this module graph.
+RUN --mount=type=cache,id=/go/pkg/mod,target=/modcache \
+    GOPROXY="file:///modcache/cache/download,$(go env GOPROXY)" go mod download
 
 COPY . .
 
 EXPOSE 8080
 CMD ["air", "-c", ".air.toml"]
+
+# Compile once per development image. Each replica checks mounted sources
+# at startup and only rebuilds packages that changed since this layer.
+FROM development AS worker-dev
+RUN go build -o /tmp/worker ./cmd/worker
+
+FROM development AS api-dev

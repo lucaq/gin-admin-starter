@@ -2,6 +2,8 @@
 
 Gin 后端 API 模板，包含后台认证、一次性算术图片验证码、会话、用户、角色、菜单/按钮权限、五种角色数据范围、部门、岗位、字典、动态菜单和操作日志，并包含独立的前台会员认证。
 
+后台处理见[异步任务和调度](../docs/worker.zh-CN.md)。API 和 Worker 共用本模块，分开启动。
+
 完整的模板初始化、首次启动、配置和联调步骤统一放在[中文使用指南](../docs/getting-started.zh-CN.md)。模块与前后台边界见 [`docs/backend-architecture.md`](./docs/backend-architecture.md)。
 
 全新项目先在根目录运行 `./scripts/init-env.sh` 创建随机凭据。本机开发可在项目根目录执行 `make deps`，等待依赖就绪，再回到本目录依次执行 `make migrate-up`、`make admin-bootstrap USERNAME=admin`（仅首次，交互输入密码）、`make run`；全 Docker 开发在项目根目录执行 `make setup WEB=vue`（首次新库）或 `make up WEB=both`（已有配置与管理员），启动相应依赖及前端。

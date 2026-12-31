@@ -69,6 +69,12 @@ jobs:
       - name: Check formatting, vet, race tests and build
         # A single test run avoids reusing login rate-limit state in this disposable Redis.
         run: make fmt-check vet test-race build
+      - name: Exercise jobs, scheduler and isolated worker processes
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mysql-server-core-8.0 mysql-client-core-8.0 redis-server
+          cd ..
+          make test-worker
       - name: Go vulnerability scan
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 

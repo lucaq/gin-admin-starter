@@ -13,11 +13,12 @@ import (
 )
 
 type Config struct {
-	App       AppConfig
-	Database  DatabaseConfig
-	Redis     RedisConfig
-	Admin     AdminConfig
-	MemberJWT JWTConfig
+	JobsEnabled bool
+	App         AppConfig
+	Database    DatabaseConfig
+	Redis       RedisConfig
+	Admin       AdminConfig
+	MemberJWT   JWTConfig
 }
 
 func (c Config) DatabaseDSNForMigration() string {
@@ -88,7 +89,7 @@ type AdminCaptchaConfig struct {
 	TTL time.Duration
 }
 
-func Load() (Config, error) {
+func defaultsFromEnv() Config {
 	cfg := Config{
 		App: AppConfig{
 			Name:              env("APP_NAME", "Gin Admin API"),
@@ -142,19 +143,18 @@ func Load() (Config, error) {
 		},
 	}
 	cfg.Admin.Auth.SessionMaxTTL = cfg.Admin.JWT.RefreshTTL
-	return cfg, cfg.Validate()
+	return cfg
+}
+func Load() (Config, error) {
+	cfg := defaultsFromEnv()
+	enabled, err := flagValue("JOBS_ENABLED")
+	cfg.JobsEnabled = enabled
+	return cfg, errors.Join(err, cfg.Validate())
 }
 
 func (c Config) Validate() error {
 	var errs []error
-	switch c.App.Environment {
-	case "development", "test", "production":
-	default:
-		errs = append(errs, errors.New("APP_ENV must be development, test or production"))
-	}
-	if c.App.Name == "" {
-		errs = append(errs, errors.New("APP_NAME must not be empty"))
-	}
+	errs = append(errs, c.validateResources())
 	if c.App.HTTPAddr == "" {
 		errs = append(errs, errors.New("APP_HTTP_ADDR must not be empty"))
 	}
@@ -173,18 +173,6 @@ func (c Config) Validate() error {
 		if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 			errs = append(errs, fmt.Errorf("invalid CORS origin %q", origin))
 		}
-	}
-	if c.Database.DSN == "" {
-		errs = append(errs, errors.New("DB_DSN must not be empty"))
-	}
-	if c.Database.MaxOpenConns <= 0 || c.Database.MaxIdleConns < 0 || c.Database.MaxIdleConns > c.Database.MaxOpenConns {
-		errs = append(errs, errors.New("database connection pool settings are invalid"))
-	}
-	if c.Redis.Addr == "" {
-		errs = append(errs, errors.New("REDIS_ADDR must not be empty"))
-	}
-	if c.Redis.KeyPrefix == "" {
-		errs = append(errs, errors.New("REDIS_KEY_PREFIX must not be empty"))
 	}
 	if c.Admin.JWT.Issuer == "" || c.Admin.JWT.Audience == "" {
 		errs = append(errs, errors.New("admin JWT issuer and audience must not be empty"))
@@ -213,15 +201,6 @@ func (c Config) Validate() error {
 	if c.App.Environment == "production" {
 		if publicCredential(c.MemberJWT.Secret) {
 			errs = append(errs, errors.New("public development member JWT secret is forbidden in production"))
-		}
-		dsn, err := mysql.ParseDSN(c.Database.DSN)
-		if err != nil {
-			errs = append(errs, errors.New("production DB_DSN is invalid"))
-		} else if publicCredential(dsn.Passwd) || strings.EqualFold(dsn.Passwd, dsn.User) || strings.EqualFold(dsn.Passwd, dsn.DBName) {
-			errs = append(errs, errors.New("production DB_DSN requires a non-default database password"))
-		}
-		if publicCredential(c.Redis.Password) {
-			errs = append(errs, errors.New("production REDIS_PASSWORD requires a non-default password"))
 		}
 	}
 	if c.Admin.Captcha.TTL < 30*time.Second || c.Admin.Captcha.TTL > 10*time.Minute {
@@ -309,4 +288,40 @@ func durationWithLegacy(key, legacyKey string, fallback time.Duration) time.Dura
 		return duration(key, fallback)
 	}
 	return duration(legacyKey, fallback)
+}
+
+func (c Config) validateResources() error {
+	var errs []error
+	switch c.App.Environment {
+	case "development", "test", "production":
+	default:
+		errs = append(errs, errors.New("APP_ENV must be development, test or production"))
+	}
+	if c.App.Name == "" {
+		errs = append(errs, errors.New("APP_NAME must not be empty"))
+	}
+	if c.Database.DSN == "" {
+		errs = append(errs, errors.New("DB_DSN must not be empty"))
+	}
+	if c.Database.MaxOpenConns <= 0 || c.Database.MaxIdleConns < 0 || c.Database.MaxIdleConns > c.Database.MaxOpenConns {
+		errs = append(errs, errors.New("database connection pool settings are invalid"))
+	}
+	if c.Redis.Addr == "" {
+		errs = append(errs, errors.New("REDIS_ADDR must not be empty"))
+	}
+	if c.Redis.KeyPrefix == "" {
+		errs = append(errs, errors.New("REDIS_KEY_PREFIX must not be empty"))
+	}
+	if c.App.Environment == "production" {
+		dsn, err := mysql.ParseDSN(c.Database.DSN)
+		if err != nil {
+			errs = append(errs, errors.New("production DB_DSN is invalid"))
+		} else if publicCredential(dsn.Passwd) || strings.EqualFold(dsn.Passwd, dsn.User) || strings.EqualFold(dsn.Passwd, dsn.DBName) {
+			errs = append(errs, errors.New("production DB_DSN requires a non-default database password"))
+		}
+		if publicCredential(c.Redis.Password) {
+			errs = append(errs, errors.New("production REDIS_PASSWORD requires a non-default password"))
+		}
+	}
+	return errors.Join(errs...)
 }

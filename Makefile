@@ -4,6 +4,8 @@ SHELL := /bin/sh
 COMPOSE ?= docker compose
 ENV_FILE ?= .env
 WEB ?= both
+WORKER ?= 0
+REPLICAS ?= 1
 EXTERNAL ?= 0
 USERNAME ?=
 WAIT_TIMEOUT ?= 420
@@ -29,6 +31,13 @@ else ifneq ($(EXTERNAL),0)
 $(error EXTERNAL must be 0 or 1)
 endif
 
+ifeq ($(WORKER),1)
+WORKER_SERVICE := worker
+export JOBS_ENABLED := true
+else ifneq ($(WORKER),0)
+$(error WORKER must be 0 or 1)
+endif
+
 DC = $(COMPOSE) --env-file "$(ENV_FILE)"
 
 help:
@@ -45,7 +54,10 @@ help:
 	  '  admin-bootstrap Create first administrator (interactive, once per database)' \
 	  '  member-create   Create member interactively: USERNAME=<name>' \
 	  '  up              Start API plus WEB=vue|react|both|none (default both)' \
-	  '  ps / logs / down   Status / follow logs / stop without deleting volumes' \
+	  '  worker-up / worker-logs / worker-down   Independent worker (REPLICAS=1)' \
+	 '  up WORKER=1        Start API with job submission and worker enabled' \
+	 '  test-worker        Isolated MySQL and Redis fault suite' \
+	 '  ps / logs / down   Status / follow logs / stop without deleting volumes' \
 	  '  check           Go tests/vet + selected UI tests/build (native tools required)' \
 	  '  test-env        Test local config generation and preservation' \
 	  '  i18n-sync / i18n-check   Sync or check the shared built-in label catalog' \
@@ -89,7 +101,7 @@ member-create: config-check
 	$(DC) run --rm --no-deps --build api go run ./cmd/member create --username "$(USERNAME)"
 
 up: config-check
-	$(DC) up -d --wait --wait-timeout $(WAIT_TIMEOUT) $(NO_DEPS) api $(WEB_SERVICES)
+	$(DC) up -d --wait --wait-timeout $(WAIT_TIMEOUT) $(NO_DEPS) api $(WEB_SERVICES) $(WORKER_SERVICE)
 
 setup:
 	@if [ "$(ENV_FILE)" != ".env" ] || [ "$(EXTERNAL)" != "0" ]; then printf '%s\n' 'setup is only for a fresh built-in local environment; use individual commands for custom environments.' >&2; exit 1; fi
@@ -100,13 +112,13 @@ setup:
 	@$(MAKE) up
 
 ps: config-check
-	$(DC) ps
+	$(DC) --profile worker ps
 
 logs: config-check
-	$(DC) logs -f api $(WEB_SERVICES)
+	$(DC) logs -f api $(WEB_SERVICES) $(WORKER_SERVICE)
 
 down: config-check
-	$(DC) down
+	$(DC) --profile worker down
 
 i18n-sync:
 	cp docs/i18n-seed-catalog.json react-admin-web/src/i18n/seeds.json
@@ -132,3 +144,17 @@ endif
 ifneq ($(filter vue-web,$(WEB_SERVICES)),)
 	cd vue-admin-web && pnpm test && pnpm build
 endif
+
+.PHONY: worker-up worker-down worker-logs test-worker
+WORKER_DC = $(DC) -f compose.worker.yaml
+worker-up:
+	$(WORKER_DC) up -d --wait --wait-timeout $(WAIT_TIMEOUT) --no-deps --scale worker=$(REPLICAS) worker
+
+worker-down:
+	$(WORKER_DC) stop worker
+
+worker-logs:
+	$(WORKER_DC) logs -f worker
+
+test-worker:
+	@bash scripts/worker-retest.sh

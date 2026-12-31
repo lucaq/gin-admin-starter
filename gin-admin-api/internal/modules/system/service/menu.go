@@ -31,7 +31,7 @@ type MenuItem struct {
 var allowedComponents = map[string]struct{}{
 	"ParentView": {}, "DashboardView": {}, "RoleView": {}, "UserView": {}, "MenuView": {},
 	"DepartmentView": {}, "JobView": {}, "OnlineView": {}, "OperationLogView": {},
-	"DictionaryView": {},
+	"DictionaryView": {}, "TaskCenterView": {},
 }
 
 func Permissions(nodes []model.PermissionNode, superAdmin bool) []string {
@@ -53,6 +53,8 @@ func Permissions(nodes []model.PermissionNode, superAdmin bool) []string {
 }
 
 func BuildMenus(nodes []model.PermissionNode) ([]MenuItem, error) {
+	taskReads := map[string]string{"TasksOverview": "task:overview", "TasksAsync": "task:list", "TasksSchedules": "task:schedule:list", "TasksExecutions": "task:execution:list", "TasksEvents": "task:event:list", "TasksWorkers": "task:worker:list", "TasksSettings": "task:limit:list"}
+	granted := Permissions(nodes, false)
 	children := make(map[uint64][]model.PermissionNode)
 	for _, node := range nodes {
 		if node.Type == model.PermissionAction || node.Hidden {
@@ -100,6 +102,15 @@ func BuildMenus(nodes []model.PermissionNode) ([]MenuItem, error) {
 			name := ""
 			if node.RouteName != nil {
 				name = *node.RouteName
+			}
+			if perm := taskReads[name]; perm != "" && !slices.Contains(granted, perm) {
+				continue
+			}
+			if name == "Tasks" {
+				if len(nested) == 0 {
+					continue
+				}
+				node.Redirect = "/tasks/" + nested[0].Path
 			}
 			parent := uint64(0)
 			if node.ParentID != nil {

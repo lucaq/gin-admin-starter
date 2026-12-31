@@ -1,0 +1,245 @@
+.tasks {
+  --tc-line: var(--el-border-color-lighter, rgba(130, 145, 160, 0.26));
+  --tc-bg: var(--el-bg-color, var(--ant-color-bg-container, transparent));
+  --tc-accent: var(--el-color-primary, #3978df);
+  font-size: 14px;
+  line-height: 1.55;
+  min-width: 0;
+  max-width: 100%;
+}
+.tasks h2,
+.tasks h3 {
+  margin: 0;
+  font-weight: 600;
+  color: inherit;
+}
+.tasks h2 {
+  font-size: 21px;
+}
+.tasks h3 {
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+.tasks .bar,
+.tasks .filters,
+.tasks .tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: center;
+}
+.tasks .bar {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.tasks .filters {
+  margin-bottom: 14px;
+}
+.tasks .block {
+  border: 1px solid var(--tc-line);
+  background: var(--tc-bg);
+  padding: 18px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+  min-width: 0;
+}
+.tasks .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+  gap: 10px;
+  margin: 10px 0 14px;
+}
+.tasks .tile {
+  border: 1px solid var(--tc-line);
+  color: inherit;
+  background: var(--tc-bg);
+  padding: 12px;
+  text-align: left;
+  border-radius: 9px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.tasks .tile:hover,
+.tasks .link:hover {
+  color: var(--tc-accent);
+  border-color: var(--tc-accent);
+}
+.tasks .tile strong {
+  font-size: 23px;
+  display: block;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.tasks .duo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 14px;
+}
+.tasks .chart {
+  height: 126px;
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--tc-line);
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 30px,
+    var(--tc-line) 31px
+  );
+}
+.tasks .chart i {
+  flex: 1;
+  min-width: 1px;
+  background: var(--tc-accent);
+  border-radius: 3px 3px 0 0;
+  min-height: 1px;
+}
+.tasks .scroll {
+  overflow: auto;
+}
+.tasks table {
+  border-collapse: collapse;
+  width: 100%;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 13px;
+}
+.tasks td,
+.tasks th {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--tc-line);
+  font-weight: 400;
+  text-align: left;
+  max-width: 390px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tasks th {
+  font-weight: 600;
+  background: rgba(130, 145, 160, 0.09);
+}
+.tasks td:last-child,
+.tasks th:last-child {
+  position: sticky;
+  right: 0;
+  background: var(--tc-bg);
+  overflow: visible;
+}
+.tasks tbody tr:hover {
+  background: rgba(130, 145, 160, 0.05);
+}
+.tasks .link {
+  color: var(--tc-accent);
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  padding: 3px 6px;
+}
+.tasks button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.tasks .link:disabled {
+  color: inherit;
+}
+.tasks .bad,
+.tasks .warn {
+  color: #cb681f;
+}
+.tasks .good {
+  color: #12936d;
+}
+.tasks .hint {
+  opacity: 0.72;
+  font-size: 12px;
+}
+.tasks .note {
+  padding: 10px 14px;
+  margin: 8px 0;
+  background: rgba(76, 131, 217, 0.1);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.tasks dl {
+  display: grid;
+  grid-template-columns: minmax(85px, 30%) 1fr;
+  margin: 12px 0;
+}
+.tasks dd,
+.tasks dt {
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding: 8px 5px;
+  border-bottom: 1px solid var(--tc-line);
+  white-space: pre-line;
+}
+.tasks dt {
+  opacity: 0.72;
+}
+.tasks .pager {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: end;
+  margin-top: 16px;
+}
+.tasks .rank {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 0;
+  width: 100%;
+}
+.tasks .rank progress {
+  width: 35%;
+  accent-color: var(--tc-accent);
+}
+.tasks input:not([type="checkbox"]),
+.tasks select,
+.tasks textarea {
+  border: 1px solid var(--tc-line);
+  border-radius: 6px;
+  background: var(--tc-bg);
+  padding: 7px 9px;
+  color: inherit;
+  min-width: 0;
+  width: 162px;
+  font: inherit;
+}
+.tasks .filters label {
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tasks textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+.tasks .tabs {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.tasks .tabs button[aria-selected="true"] {
+  border-bottom: 2px solid var(--tc-accent);
+  font-weight: bold;
+}
+.tasks .tag {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(130, 145, 160, 0.1);
+}
+@media (max-width: 600px) {
+  .tasks .block {
+    padding: 10px;
+  }
+  .tasks .filters input:not([type="checkbox"]) {
+    width: 133px;
+  }
+}

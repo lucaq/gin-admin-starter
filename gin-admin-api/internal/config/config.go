@@ -13,12 +13,14 @@ import (
 )
 
 type Config struct {
-	JobsEnabled bool
-	App         AppConfig
-	Database    DatabaseConfig
-	Redis       RedisConfig
-	Admin       AdminConfig
-	MemberJWT   JWTConfig
+	JobsEnabled                             bool
+	TaskWrites, TaskExamples, TaskScheduler bool
+	TaskZone                                string
+	App                                     AppConfig
+	Database                                DatabaseConfig
+	Redis                                   RedisConfig
+	Admin                                   AdminConfig
+	MemberJWT                               JWTConfig
 }
 
 func (c Config) DatabaseDSNForMigration() string {
@@ -149,7 +151,12 @@ func Load() (Config, error) {
 	cfg := defaultsFromEnv()
 	enabled, err := flagValue("JOBS_ENABLED")
 	cfg.JobsEnabled = enabled
-	return cfg, errors.Join(err, cfg.Validate())
+	writes, e1 := flagValue("TASK_CENTER_WRITES")
+	examples, e2 := flagValue("WORKER_EXAMPLES_ENABLED")
+	plans, e3 := flagValue("SCHEDULER_ENABLED")
+	cfg.TaskWrites, cfg.TaskExamples, cfg.TaskScheduler = writes, examples, plans
+	cfg.TaskZone = env("SCHEDULER_TIMEZONE", "UTC")
+	return cfg, errors.Join(err, e1, e2, e3, cfg.Validate())
 }
 
 func (c Config) Validate() error {

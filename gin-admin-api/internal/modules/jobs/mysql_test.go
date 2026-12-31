@@ -73,7 +73,7 @@ func migrateTestDB(t *testing.T, upgrade bool) (*gorm.DB, string) {
 		must(t, db.Exec("INSERT INTO app_members(username,password_hash) VALUES('sample','disabled')").Error)
 		must(t, db.Exec("INSERT INTO admin_users(username,password_hash,nickname,primary_department_id,status) SELECT 'sample','disabled','sample',id,'DISABLED' FROM admin_departments LIMIT 1").Error)
 	}
-	_, err = p.UpTo(t.Context(), 7)
+	_, err = p.Up(t.Context())
 	must(t, err)
 	if upgrade {
 		eq(t, scalar[int](t, db, "SELECT COUNT(*) FROM app_members WHERE username='sample'"), 1)
@@ -86,7 +86,7 @@ func migrateTestDB(t *testing.T, upgrade bool) (*gorm.DB, string) {
 		must(t, err)
 		_, err = p.Down(t.Context())
 		must(t, err)
-		_, err = p.UpTo(t.Context(), 7)
+		_, err = p.Up(t.Context())
 		must(t, err)
 	}
 	must(t, db.Exec("CREATE TABLE effects (name VARCHAR(191) PRIMARY KEY, n INT NOT NULL DEFAULT 1)").Error)

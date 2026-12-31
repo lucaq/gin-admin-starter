@@ -49,7 +49,7 @@ func (w *Worker) claim(ctx context.Context, id string) (*lease, error) {
 	}
 	var found *lease
 	err := w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var capacity int
+		var capacity int64
 		if err := scanOne(tx.Raw("SELECT concurrency FROM job_limits WHERE kind='' FOR UPDATE"), &capacity); err != nil {
 			return err
 		}
@@ -57,7 +57,7 @@ func (w *Worker) claim(ctx context.Context, id string) (*lease, error) {
 		if err := scanOne(tx.Raw("SELECT COUNT(*) FROM jobs WHERE status='running' AND ready_at>"+clock), &running); err != nil {
 			return err
 		}
-		if running >= capacity {
+		if int64(running) >= capacity {
 			return nil
 		}
 		formats := w.jobFormats()
@@ -85,12 +85,23 @@ func (w *Worker) claim(ctx context.Context, id string) (*lease, error) {
 			if err != nil {
 				return err
 			}
-			if err = tx.Exec("UPDATE job_attempts SET outcome='lost',finished_at="+clock+" WHERE job_id=? AND generation=? AND finished_at IS NULL", j.ID, j.Generation).Error; err != nil {
-				return err
+			claim := "first"
+			if j.Generation > 0 {
+				claim = "retry"
+			}
+			if j.ExternalID != "" {
+				claim = "lookup"
+			}
+			lost := tx.Exec("UPDATE job_attempts SET outcome='lost',finished_at="+clock+" WHERE job_id=? AND generation=? AND finished_at IS NULL", j.ID, j.Generation)
+			if lost.Error != nil {
+				return lost.Error
+			}
+			if lost.RowsAffected > 0 {
+				claim = "takeover"
 			}
 			j.Generation++
 			res := tx.Exec(`UPDATE jobs j JOIN job_operations o ON o.id=j.operation_id
- SET j.holder=?,j.generation=?,j.status='running',j.ready_at=`+clock+`+?,
+ SET j.holder=?,j.generation=?,j.status='running',j.changed_at=`+clock+`,j.ready_at=`+clock+`+?,
  o.status=IF(j.external_id IS NULL,'running','reconciling')
  WHERE j.id=? AND (o.deadline IS NULL OR o.deadline>`+clock+`)`, w.id, j.Generation, w.leaseTime.Microseconds(), j.ID)
 			if res.Error != nil {
@@ -99,8 +110,8 @@ func (w *Worker) claim(ctx context.Context, id string) (*lease, error) {
 			if res.RowsAffected == 0 {
 				return terminate(tx, j.OperationID, Expired)
 			}
-			err = tx.Exec(`INSERT INTO job_attempts(job_id,generation,holder,started_at,external_id,outcome)
- SELECT id,generation,holder,`+clock+`,external_id,IF(external_id IS NULL,'claimed','checking') FROM jobs WHERE id=?`, j.ID).Error
+			err = tx.Exec(`INSERT INTO job_attempts(job_id,generation,holder,started_at,external_id,outcome,claim_reason)
+ SELECT id,generation,holder,`+clock+`,external_id,IF(external_id IS NULL,'claimed','checking'),? FROM jobs WHERE id=?`, claim, j.ID).Error
 			if err != nil {
 				return err
 			}
@@ -294,7 +305,7 @@ func (l *lease) finish(ctx context.Context, o Outcome) error {
 		if err := tx.Exec("UPDATE job_attempts SET outcome=?,reason=?,finished_at="+clock+" WHERE job_id=? AND generation=?", o.Status, o.Reason, j.ID, j.Generation).Error; err != nil {
 			return err
 		}
-		if err := l.update(tx, "j.status=?,j.result=?,j.reason=?,j.ready_at="+clock+"+?,j.holder=''", o.Status, o.Result, o.Reason, next); err != nil {
+		if err := l.update(tx, "j.changed_at="+clock+",j.finished_at=IF(? IN ('failed','succeeded','cancelled'),"+clock+",NULL),j.status=?,j.result=?,j.reason=?,j.ready_at="+clock+"+?,j.holder=''", o.Status, o.Status, o.Result, o.Reason, next); err != nil {
 			return err
 		}
 		if next != nil {

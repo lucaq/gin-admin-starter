@@ -214,11 +214,14 @@ func (s *PermissionService) Delete(ctx context.Context, id uint64) (ChangeResult
 func protectedPermissionNode(node model.PermissionNode) bool {
 	if node.RouteName != nil {
 		switch *node.RouteName {
-		case "Dashboard", "System", "SystemUsers", "SystemRoles", "SystemMenus", "SystemDepartments", "SystemJobs", "SystemDictionaries", "Monitor", "OnlineUsers", "OperationLogs":
+		case "Dashboard", "System", "SystemUsers", "SystemRoles", "SystemMenus", "SystemDepartments", "SystemJobs", "SystemDictionaries", "Monitor", "OnlineUsers", "OperationLogs", "Tasks", "TasksOverview", "TasksAsync", "TasksSchedules", "TasksExecutions", "TasksEvents", "TasksWorkers", "TasksSettings":
 			return true
 		}
 	}
 	if node.PermissionCode != nil {
+		if strings.HasPrefix(*node.PermissionCode, "task:") {
+			return true
+		}
 		switch *node.PermissionCode {
 		case "user:list", "user:add", "user:edit", "user:del", "user:reset",
 			"roles:list", "roles:add", "roles:edit", "roles:del",

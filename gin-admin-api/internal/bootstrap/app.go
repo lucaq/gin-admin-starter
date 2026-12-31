@@ -15,6 +15,7 @@ import (
 	"gin-admin-api/internal/modules/system/handler"
 	"gin-admin-api/internal/modules/system/repository"
 	"gin-admin-api/internal/modules/system/service"
+	"gin-admin-api/internal/modules/taskcenter"
 	platformauth "gin-admin-api/internal/platform/auth"
 	"gin-admin-api/internal/platform/authz"
 	"gin-admin-api/internal/platform/cache"
@@ -109,10 +110,14 @@ func New() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	center := &taskcenter.Center{DB: db, Auth: authorization, Audit: auditService, Writes: cfg.JobsEnabled && cfg.TaskWrites, Scheduling: cfg.TaskScheduler}
+	if err = configureCenter(center, cfg); err != nil {
+		return nil, err
+	}
 	router, err := httptransport.NewRouter(cfg, log, healthChecker, httptransport.Dependencies{
 		App: approutes.Dependencies{PublicModules: []approutes.RouteRegistrar{memberAuth.RegisterPublic}, AuthenticatedModules: []approutes.RouteRegistrar{memberAuth.RegisterAuthenticated}, AuthenticateMember: memberAuth.AuthenticateMember},
 		Admin: adminroutes.Dependencies{
-			AuthHandler: adminAuthHandler, AuthService: adminAuthService, Authorizer: authorization,
+			Modules: []adminroutes.RouteRegistrar{center.Register}, AuthHandler: adminAuthHandler, AuthService: adminAuthService, Authorizer: authorization,
 			UserHandler: userHandler, RoleHandler: roleHandler, PermissionHandler: permissionHandler,
 			OrganizationHandler: organizationHandler, DictionaryHandler: dictionaryHandler,
 			MonitoringHandler: monitoringHandler, AuditService: auditService,

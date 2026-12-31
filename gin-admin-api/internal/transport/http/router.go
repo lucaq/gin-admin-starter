@@ -41,7 +41,7 @@ func NewRouter(cfg config.Config, log *slog.Logger, readiness Readiness, depende
 	router.Use(cors.New(cors.Config{
 		AllowOrigins:     cfg.App.AllowedOrigins,
 		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
-		AllowHeaders:     []string{"Authorization", "Content-Type", "X-Request-ID"},
+		AllowHeaders:     []string{"Authorization", "Content-Type", "X-Request-ID", "Idempotency-Key"},
 		ExposeHeaders:    []string{"X-Request-ID"},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,

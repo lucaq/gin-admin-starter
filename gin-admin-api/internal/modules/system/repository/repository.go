@@ -96,6 +96,18 @@ func (r *Repository) AuthorizationSnapshot(ctx context.Context) (AuthorizationSn
 
 func (r *Repository) RebuildAuthorizationProjection(ctx context.Context) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Serialize competing API boots even when casbin_rule is empty.
+		// An empty DELETE takes compatible gap locks, then both inserts deadlock.
+		if tx.Dialector.Name() == "mysql" {
+			var anchor uint64
+			r := tx.Raw("SELECT id FROM admin_roles WHERE code='super_admin' FOR UPDATE").Scan(&anchor)
+			if r.Error != nil {
+				return r.Error
+			}
+			if r.RowsAffected != 1 {
+				return gorm.ErrRecordNotFound
+			}
+		}
 		if err := tx.Exec("DELETE FROM casbin_rule").Error; err != nil {
 			return err
 		}

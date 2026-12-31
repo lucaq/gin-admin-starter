@@ -255,7 +255,7 @@ func TestCancellationDeadlineAndPartial(t *testing.T) {
 
 func TestCapacityShutdownAndVersions(t *testing.T) {
 	db, _ := fresh(t)
-	must(t, db.Exec("INSERT INTO job_limits VALUES ('check',1,true)").Error)
+	must(t, db.Exec("INSERT INTO job_limits(kind,concurrency,paused) VALUES ('check',1,true)").Error)
 	_, _, err := submit(db, sample("pause"), Task{Kind: "check"})
 	eq(t, err, ErrPaused)
 	_, err = Lookup(db, sample("pause"))

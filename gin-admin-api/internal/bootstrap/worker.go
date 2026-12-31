@@ -67,15 +67,16 @@ func RunWorker(ctx context.Context, version string, args []string) error {
 		return errors.New("worker has no handlers; register tasks or explicitly enable examples")
 	}
 	caps, _ := json.Marshal(append([]string{}, c.Capabilities...))
+	info, _ := json.Marshal(map[string]any{"formats": w.Formats(), "lease": c.Lease.String(), "poll": c.Poll.String(), "idle": c.Idle.String(), "timeout": c.Timeout.String(), "scheduler": c.Scheduler})
 	beat := func() error {
 		bounded, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		active, mode := w.Stats()
 		return db.WithContext(bounded).Exec(`INSERT INTO worker_instances
- (id,version,capabilities,scheduler_role,concurrency,active_slots,wake_mode,started_at,heartbeat_at,heartbeat_interval)
- VALUES (?,?,?,?,?,?,?,`+workerNow+","+workerNow+`,?)
+ (id,version,capabilities,scheduler_role,concurrency,active_slots,wake_mode,started_at,heartbeat_at,heartbeat_interval,runtime_info)
+ VALUES (?,?,?,?,?,?,?,`+workerNow+","+workerNow+`,?,?)
  ON DUPLICATE KEY UPDATE heartbeat_at=`+workerNow+`,scheduler_role=?,active_slots=?,wake_mode=?`,
-			w.ID(), version, string(caps), role.Load(), c.Concurrency, active, mode, c.Heartbeat.Microseconds(), role.Load(), active, mode).Error
+			w.ID(), version, string(caps), role.Load(), c.Concurrency, active, mode, c.Heartbeat.Microseconds(), string(info), role.Load(), active, mode).Error
 	}
 	if beat() != nil {
 		return errors.New("cannot record worker heartbeat; check migrations")

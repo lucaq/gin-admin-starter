@@ -43,6 +43,38 @@
     "SystemDictionaries": {
       "zh": "字典管理",
       "en": "Dictionary Management"
+    },
+    "Tasks": {
+      "zh": "任务中心",
+      "en": "Task center"
+    },
+    "TasksOverview": {
+      "zh": "任务概览",
+      "en": "Overview"
+    },
+    "TasksAsync": {
+      "zh": "异步任务",
+      "en": "Async tasks"
+    },
+    "TasksSchedules": {
+      "zh": "定时任务",
+      "en": "Scheduled tasks"
+    },
+    "TasksExecutions": {
+      "zh": "执行记录",
+      "en": "Execution history"
+    },
+    "TasksEvents": {
+      "zh": "事务事件",
+      "en": "Transactional events"
+    },
+    "TasksWorkers": {
+      "zh": "Worker 实例",
+      "en": "Workers"
+    },
+    "TasksSettings": {
+      "zh": "运行配置",
+      "en": "Runtime settings"
     }
   },
   "permissionTitles": {
@@ -153,6 +185,70 @@
     "dict:del": {
       "zh": "字典删除",
       "en": "Delete Dictionaries"
+    },
+    "task:overview": {
+      "zh": "查看概览",
+      "en": "View overview"
+    },
+    "task:list": {
+      "zh": "查看任务",
+      "en": "View tasks"
+    },
+    "task:detail": {
+      "zh": "任务详情",
+      "en": "Task details"
+    },
+    "task:retry": {
+      "zh": "重试任务",
+      "en": "Retry tasks"
+    },
+    "task:cancel": {
+      "zh": "取消操作",
+      "en": "Cancel operation"
+    },
+    "task:reconcile": {
+      "zh": "原单核对",
+      "en": "Check original request"
+    },
+    "task:action:list": {
+      "zh": "管理记录",
+      "en": "Management history"
+    },
+    "task:schedule:list": {
+      "zh": "查看计划",
+      "en": "View schedules"
+    },
+    "task:schedule:status": {
+      "zh": "启停计划",
+      "en": "Enable schedules"
+    },
+    "task:schedule:trigger": {
+      "zh": "立即执行",
+      "en": "Run now"
+    },
+    "task:execution:list": {
+      "zh": "查看执行记录",
+      "en": "View attempts"
+    },
+    "task:event:list": {
+      "zh": "查看事务事件",
+      "en": "View events"
+    },
+    "task:event:redeliver": {
+      "zh": "重投消费者",
+      "en": "Redeliver event"
+    },
+    "task:worker:list": {
+      "zh": "查看实例",
+      "en": "View workers"
+    },
+    "task:limit:list": {
+      "zh": "查看限额",
+      "en": "View limits"
+    },
+    "task:limit:edit": {
+      "zh": "修改限额",
+      "en": "Edit limits"
     }
   },
   "departments": {

@@ -184,6 +184,14 @@ const protectedNames = new Set([
   'Monitor',
   'OnlineUsers',
   'OperationLogs',
+  'Tasks',
+  'TasksOverview',
+  'TasksAsync',
+  'TasksSchedules',
+  'TasksExecutions',
+  'TasksEvents',
+  'TasksWorkers',
+  'TasksSettings',
 ])
 const protectedPermissions = new Set([
   'user:list',
@@ -213,6 +221,22 @@ const protectedPermissions = new Set([
   'dict:del',
   'online:kick',
   'log:list',
+  'task:overview',
+  'task:list',
+  'task:detail',
+  'task:retry',
+  'task:cancel',
+  'task:reconcile',
+  'task:action:list',
+  'task:schedule:list',
+  'task:schedule:status',
+  'task:schedule:trigger',
+  'task:execution:list',
+  'task:event:list',
+  'task:event:redeliver',
+  'task:worker:list',
+  'task:limit:list',
+  'task:limit:edit',
 ])
 const isProtected = (node: Partial<PermissionNode>) =>
   protectedNames.has(node.name ?? '') || protectedPermissions.has(node.permission ?? '')

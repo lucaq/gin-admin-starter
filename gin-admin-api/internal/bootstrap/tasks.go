@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"gin-admin-api/internal/modules/taskcenter"
 	"regexp"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -52,15 +54,22 @@ func registerExamples(w *jobs.Worker, s *scheduler.Registry, capable bool) error
 	if s == nil {
 		return nil
 	}
-	plan := scheduler.Task{Name: "example.minute", Mode: scheduler.Singleton, Schedule: scheduler.Cron("* * * * *"), Misfire: scheduler.FireOnce, JobKind: reportKind}
-	if err := s.Register(plan); err != nil {
-		return err
-	}
-	if capable {
-		plan.Name, plan.Mode, plan.Capability = "example.scoped", scheduler.Capability, "example:reports"
-		return s.Register(plan)
+	for _, plan := range examplePlans(capable) {
+		if err := s.Register(plan); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+func examplePlans(capable bool) []scheduler.Task {
+	plan := scheduler.Task{Name: "example.minute", Mode: scheduler.Singleton, Schedule: scheduler.Cron("* * * * *"), Misfire: scheduler.FireOnce, JobKind: reportKind}
+	out := []scheduler.Task{plan}
+	if capable {
+		plan.Name, plan.Mode, plan.Capability = "example.scoped", scheduler.Capability, "example:reports"
+		out = append(out, plan)
+	}
+	return out
 }
 
 func exampleCommand(ctx context.Context, q jobs.Queue, args []string) error {
@@ -86,5 +95,44 @@ func exampleCommand(ctx context.Context, q jobs.Queue, args []string) error {
 		return errors.New("sample operation failed; check status with the same key")
 	}
 	fmt.Printf("operation=%s status=%s result=%s\n", op.ID, op.Status, op.Result)
+	return nil
+}
+
+func configureCenter(b *taskcenter.Center, c config.Config) error {
+	if !c.TaskExamples {
+		return nil
+	}
+	location, err := time.LoadLocation(c.TaskZone)
+	if err != nil || c.TaskZone == "Local" || c.TaskZone == "" {
+		return scheduler.ErrPlan
+	}
+	b.Plans, err = scheduler.Catalog(location, examplePlans(true))
+	if err != nil {
+		return err
+	}
+	b.Manual = map[string]bool{"example.minute": true, "example.scoped": true}
+	b.Policies = map[taskcenter.Key]taskcenter.Policy{
+		{Kind: reportKind, Format: 1}: {
+			NameZH: "示例报告", NameEN: "Example report", Advance: true, Cancel: true, CloseExhausted: true,
+			Validate: func(tx *gorm.DB, actor uint64, w taskcenter.Work, op string) error {
+				// This example uses immutable report inputs with no external effects.
+				if w.Kind != reportKind || w.Format != 1 || w.Target == "" {
+					return jobs.ErrInvalid
+				}
+				return nil
+			},
+			Rebuild: func(tx *gorm.DB, w taskcenter.Work) (jobs.Request, jobs.Task, error) {
+				var source struct{ Domain, Subject string }
+				if err := tx.Raw("SELECT domain,subject FROM job_operations WHERE id=?", w.Operation).Scan(&source).Error; err != nil {
+					return jobs.Request{}, jobs.Task{}, err
+				}
+				return jobs.Request{Domain: source.Domain, Subject: source.Subject, Action: "relaunch", Target: w.Target, Version: w.Version}, jobs.Task{Kind: w.Kind, Target: w.Target, Version: w.Version, Format: w.Format, Capability: w.Capability}, nil
+			},
+		},
+	}
+	b.Consumers = map[taskcenter.Consumer]bool{}
+	for _, name := range []string{"example.index", "example.archive"} {
+		b.Consumers[taskcenter.Consumer{Key: taskcenter.Key{Kind: "example.completed", Format: 1}, Name: name}] = true
+	}
 	return nil
 }

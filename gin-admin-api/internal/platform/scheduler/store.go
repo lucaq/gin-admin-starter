@@ -48,47 +48,50 @@ func (p *plan) reconcile(tx *gorm.DB, now time.Time) error {
 	if first.IsZero() {
 		return ErrPlan
 	}
-	return tx.Exec(`INSERT INTO scheduled_tasks(name,scope_key,definition_hash,schedule_spec,timezone,misfire,next_at)
- VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE conflicted=(conflicted OR definition_hash<>?)`,
-		p.Name, p.scope, p.hash[:], p.spec, p.location.String(), p.Misfire, first.UnixMicro(), p.hash[:]).Error
+	return tx.Exec(`INSERT INTO scheduled_tasks(name,scope_key,definition_hash,schedule_spec,timezone,misfire,next_at,mode,job_kind,capability)
+ VALUES(?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE conflicted=(conflicted OR definition_hash<>?)`,
+		p.Name, p.scope, p.hash[:], p.spec, p.location.String(), p.Misfire, first.UnixMicro(), p.Mode, p.JobKind, p.Capability, p.hash[:]).Error
 }
 
 // SetEnabled is an internal lifecycle operation. Serialize it with triggers
 // so even a stop/start between scans never replays the disabled window.
 func (r *Registry) SetEnabled(ctx context.Context, name, scope string, enabled bool) error {
+	return r.store.Transaction(ctx, func(tx *gorm.DB) error { return r.SetEnabledTx(tx, name, scope, enabled) })
+}
+
+func (r *Registry) SetEnabledTx(tx *gorm.DB, name, scope string, enabled bool) error {
 	p := r.plans[name+"\x00"+scope]
 	if p == nil {
 		return ErrPlan
 	}
-	return r.store.Transaction(ctx, func(tx *gorm.DB) error {
-		var row struct {
-			Enabled, Conflicted bool
-			DefinitionHash      []byte
+
+	var row struct {
+		Enabled, Conflicted bool
+		DefinitionHash      []byte
+	}
+	res := tx.Raw("SELECT enabled,conflicted,definition_hash FROM scheduled_tasks WHERE name=? AND scope_key=? FOR UPDATE", name, scope).Scan(&row)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != 1 || row.Conflicted || !bytes.Equal(row.DefinitionHash, p.hash[:]) {
+		return ErrPlan
+	}
+	if row.Enabled == enabled {
+		return nil
+	}
+	var next any
+	if enabled {
+		now, err := writerNow(tx)
+		if err != nil {
+			return err
 		}
-		res := tx.Raw("SELECT enabled,conflicted,definition_hash FROM scheduled_tasks WHERE name=? AND scope_key=? FOR UPDATE", name, scope).Scan(&row)
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected != 1 || row.Conflicted || !bytes.Equal(row.DefinitionHash, p.hash[:]) {
+		at := p.next(now)
+		if at.IsZero() {
 			return ErrPlan
 		}
-		if row.Enabled == enabled {
-			return nil
-		}
-		var next any
-		if enabled {
-			now, err := writerNow(tx)
-			if err != nil {
-				return err
-			}
-			at := p.next(now)
-			if at.IsZero() {
-				return ErrPlan
-			}
-			next = at.UnixMicro()
-		}
-		return tx.Exec("UPDATE scheduled_tasks SET enabled=?,next_at=? WHERE name=? AND scope_key=?", enabled, next, name, scope).Error
-	})
+		next = at.UnixMicro()
+	}
+	return tx.Exec("UPDATE scheduled_tasks SET enabled=?,next_at=? WHERE name=? AND scope_key=?", enabled, next, name, scope).Error
 }
 
 func (r *Registry) step(ctx context.Context, p *plan) (time.Duration, error) {

@@ -9,6 +9,7 @@ export const viewRegistry: Record<string, Component> = {
   UserView: () => import('@/views/system/users/index.vue'),
   MenuView: () => import('@/views/system/menus/index.vue'),
   DepartmentView: () => import('@/views/system/departments/index.vue'),
+  TaskCenterView: () => import('@/tasks/TaskCenter.vue'),
   JobView: () => import('@/views/system/jobs/index.vue'),
   DictionaryView: () => import('@/views/system/dictionaries/index.vue'),
   OnlineView: () => import('@/views/monitor/online/index.vue'),

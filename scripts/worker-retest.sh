@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 for bin in mysqld mysql redis-server go; do command -v "$bin" >/dev/null; done
 cd gin-admin-api
-go list -deps -test ./internal/modules/jobs ./internal/platform/scheduler ./internal/bootstrap >/dev/null
+go list -deps -test ./internal/modules/jobs ./internal/platform/scheduler ./internal/modules/taskcenter ./internal/bootstrap >/dev/null
 GOCACHE=$(go env GOCACHE)
 GOMODCACHE=$(go env GOMODCACHE)
 d=$(mktemp -d /tmp/gin-jobs.XXXXXXXX)
@@ -38,7 +38,8 @@ export GIN_JOBS_TEST_SOCKET="$d/m.sock" GIN_WORKER_TEST_DIR="$d"
 export GOCACHE GOMODCACHE
 go build -race -o "$d/worker" ./cmd/worker
 # Refuse to count a skipped suite as evidence.
-go test -race -p 1 -count=1 -v ./internal/modules/jobs ./internal/platform/scheduler ./internal/bootstrap | tee "$d/tests"
+go test -race -p 1 -count=1 -v ./internal/modules/jobs ./internal/platform/scheduler ./internal/modules/taskcenter ./internal/bootstrap | tee "$d/tests"
+grep -q '^--- PASS: TestCenterCommands ' "$d/tests"
 grep -q '^--- PASS: TestWorkerCluster ' "$d/tests"
 grep -q '^--- PASS: TestProcessesAcceptAndTakeOver ' "$d/tests"
 grep -q '^--- PASS: TestPausedTriggerTransaction ' "$d/tests"

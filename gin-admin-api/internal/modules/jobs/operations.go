@@ -187,8 +187,8 @@ func Enqueue(tx *gorm.DB, operationID string, task Task) (string, error) {
 		return "", ErrPaused
 	}
 	id := newID("job_")
-	res := tx.Exec(`INSERT INTO jobs (id,operation_id,kind,format,target,version,capability,durable,status,ready_at)
- SELECT ?,id,?,?,?,?,?,?,'queued',COALESCE(?,`+clock+`) FROM job_operations
+	res := tx.Exec(`INSERT INTO jobs (id,operation_id,kind,format,target,version,capability,durable,status,changed_at,ready_at)
+ SELECT ?,id,?,?,?,?,?,?,'queued',`+clock+`,COALESCE(?,`+clock+`) FROM job_operations
  WHERE id=? AND status='queued' AND (deadline IS NULL OR deadline>`+clock+`)`,
 		id, task.Kind, task.Format, task.Target, task.Version, task.Capability, task.Durable, micros(task.AvailableAt), operationID)
 	if res.Error != nil {
@@ -239,7 +239,7 @@ func terminate(tx *gorm.DB, id, status string) error {
  SET a.finished_at=`+clock+`,a.outcome=? WHERE j.operation_id=? AND a.finished_at IS NULL`, status, id).Error; err != nil {
 		return err
 	}
-	if err := tx.Exec(`UPDATE jobs SET status=?,holder='',ready_at=NULL
+	if err := tx.Exec(`UPDATE jobs SET changed_at=`+clock+`,finished_at=`+clock+`,status=?,holder='',ready_at=NULL
  WHERE operation_id=? AND status IN ('queued','running','retrying','reconciling')`, status, id).Error; err != nil {
 		return err
 	}

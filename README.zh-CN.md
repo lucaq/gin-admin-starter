@@ -175,6 +175,7 @@ make -C gin-admin-api schema-review
 | [使用指南](docs/getting-started.zh-CN.md) | Compose、本机开发、配置、迁移、项目定制与部署 |
 | [Getting started](docs/getting-started.md) | 英文使用指南 |
 | [架构说明（英文）](docs/architecture.md) | HTTP 边界、后端模块、权限、会话规则和数据模型 |
+| [后台任务中心](docs/task-center.zh-CN.md) | 任务追踪、计划启停、事件重投、实例监控与并发配置 |
 | [异步任务与定时调度](docs/worker.zh-CN.md) | 独立 Worker、任务注册、Cron、停机补偿与故障恢复 |
 | [前端指南（英文）](docs/frontend.md) | React/Vue 的选择与功能扩展 |
 | [国际化](docs/i18n.md) | 语言设置、内置标签翻译与共享词表维护 |

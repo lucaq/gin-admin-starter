@@ -35,6 +35,7 @@ const componentRegistry: Record<string, LazyExoticComponent<ComponentType>> = {
   UserView: lazy(() => import("@/pages/system/UsersPage")),
   MenuView: lazy(() => import("@/pages/system/MenusPage")),
   DepartmentView: lazy(() => import("@/pages/system/DepartmentsPage")),
+  TaskCenterView: lazy(() => import("@/tasks/TaskCenter")),
   JobView: lazy(() => import("@/pages/system/JobsPage")),
   DictionaryView: lazy(() => import("@/pages/system/DictionariesPage")),
   OnlineView: lazy(() => import("@/pages/monitor/OnlinePage")),

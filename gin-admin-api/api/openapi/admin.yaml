@@ -18,9 +18,787 @@ tags:
   - { name: Jobs, description: 岗位管理 }
   - { name: Dictionaries, description: 字典类型、字典项与业务选项查询 }
   - { name: Monitoring, description: 在线会话与操作日志 }
+  - { name: Tasks, description: 后台任务管理中心 }
 security:
   - adminBearerAuth: []
 paths:
+  /api/admin/v1/tasks/overview:
+    get:
+      tags: [Tasks]
+      operationId: getTaskOverview
+      summary: 任务概览
+      description: 需要 task:overview。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: window, in: query, schema: { type: string, enum: [1h, 24h, 7d, 30d] } }
+      responses:
+        '200':
+          description: 任务概览
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskOverview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/jobs:
+    get:
+      tags: [Tasks]
+      operationId: getTaskJobs
+      summary: 任务分页
+      description: 需要 task:list。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: id, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: operation_id, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: kind, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: status, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: source, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: holder, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: request_id, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: reference, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: time, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: attention, in: query, schema: { type: string, maxLength: 256 } }
+      responses:
+        '200':
+          description: 任务分页
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/jobs/{id}:
+    get:
+      tags: [Tasks]
+      operationId: getTaskJobsById
+      summary: 任务详情
+      description: 需要 task:detail。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+      responses:
+        '200':
+          description: 任务详情
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/operations/{id}:
+    get:
+      tags: [Tasks]
+      operationId: getTaskOperationsById
+      summary: 业务操作与取消影响预览
+      description: 需要 task:detail。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+      responses:
+        '200':
+          description: 业务操作与取消影响预览
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/executions:
+    get:
+      tags: [Tasks]
+      operationId: getTaskExecutions
+      summary: 执行记录分页
+      description: 需要 task:execution:list。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: job_id, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: holder, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: kind, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: outcome, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: operation_id, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: time, in: query, schema: { type: string, maxLength: 256 } }
+      responses:
+        '200':
+          description: 执行记录分页
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/schedules:
+    get:
+      tags: [Tasks]
+      operationId: getTaskSchedules
+      summary: 定时计划分页
+      description: 需要 task:schedule:list。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: name, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: mode, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: scope, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: enabled, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: conflicted, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: kind, in: query, schema: { type: string, maxLength: 256 } }
+      responses:
+        '200':
+          description: 定时计划分页
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/schedules/{id}:
+    get:
+      tags: [Tasks]
+      operationId: getTaskSchedulesById
+      summary: 计划与未来五次预览
+      description: 需要 task:schedule:list。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+      responses:
+        '200':
+          description: 计划与未来五次预览
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/schedules/{id}/runs:
+    get:
+      tags: [Tasks]
+      operationId: getTaskSchedulesByIdRuns
+      summary: 自动与人工触发历史
+      description: 需要 task:schedule:list。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: 自动与人工触发历史
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/events:
+    get:
+      tags: [Tasks]
+      operationId: getTaskEvents
+      summary: 事务事件分页
+      description: 需要 task:event:list。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: id, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: operation_id, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: kind, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: format, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: consumer, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: status, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: 事务事件分页
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/events/{id}:
+    get:
+      tags: [Tasks]
+      operationId: getTaskEventsById
+      summary: 事件与投递明细
+      description: 需要 task:event:list。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+      responses:
+        '200':
+          description: 事件与投递明细
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/workers:
+    get:
+      tags: [Tasks]
+      operationId: getTaskWorkers
+      summary: 实例分页
+      description: 需要 task:worker:list。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: id, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: role, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: mode, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: 实例分页
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/workers/{id}:
+    get:
+      tags: [Tasks]
+      operationId: getTaskWorkersById
+      summary: 实例详情
+      description: 需要 task:worker:list。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+      responses:
+        '200':
+          description: 实例详情
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/limits:
+    get:
+      tags: [Tasks]
+      operationId: getTaskLimits
+      summary: 共享策略与已知类型
+      description: 需要 task:limit:list。按可见范围返回脱敏摘要。
+      responses:
+        '200':
+          description: 共享策略与已知类型
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/limits/{id}:
+    get:
+      tags: [Tasks]
+      operationId: getTaskLimitsById
+      summary: 限额详情
+      description: 需要 task:limit:list。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+      responses:
+        '200':
+          description: 限额详情
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    patch:
+      tags: [Tasks]
+      operationId: patchTaskLimitsById
+      summary: 修改共享并发限制
+      description: 需要 task:limit:edit 和相应查看权限。提交采用原键重放，409 时重新预览并确认。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, reason, paused]
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$', description: 来自目标详情或指定消费者的确认版本 }
+                reason: { type: string, minLength: 1, maxLength: 200 }
+                paused: { type: boolean }
+                concurrency: { type: integer, minimum: 1, maximum: 10000 }
+                inherit: { type: boolean, description: 类型继承总量时为 true 且不传 concurrency }
+              oneOf:
+                - required: [concurrency]
+                  properties: { inherit: { const: false } }
+                - required: [inherit]
+                  properties: { inherit: { const: true } }
+                  not: { required: [concurrency] }
+      responses:
+        '200':
+          description: 修改共享并发限制
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/actions:
+    get:
+      tags: [Tasks]
+      operationId: getTaskActions
+      summary: 授权管理记录
+      description: 需要 task:action:list。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: resource, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: target_id, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: operation_id, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: action, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: 授权管理记录
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/actions/{id}:
+    get:
+      tags: [Tasks]
+      operationId: getTaskActionsById
+      summary: 管理记录详情
+      description: 需要 task:action:list。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+      responses:
+        '200':
+          description: 管理记录详情
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/actions/lookup:
+    get:
+      tags: [Tasks]
+      operationId: getTaskActionsLookup
+      summary: 原键查回本人命令
+      description: 按原动作权限与当前范围复核。按可见范围返回脱敏摘要。
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' } }
+      responses:
+        '200':
+          description: 原键查回本人命令
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/jobs/{id}/retry:
+    post:
+      tags: [Tasks]
+      operationId: postTaskJobsByIdRetry
+      summary: 提前重试或重新发起
+      description: 需要 task:retry 和相应查看权限。提交采用原键重放，409 时重新预览并确认。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, reason, mode]
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$', description: 来自目标详情或指定消费者的确认版本 }
+                reason: { type: string, minLength: 1, maxLength: 200 }
+                mode: { type: string, enum: [advance, relaunch] }
+      responses:
+        '200':
+          description: 提前重试或重新发起
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/jobs/{id}/reconcile:
+    post:
+      tags: [Tasks]
+      operationId: postTaskJobsByIdReconcile
+      summary: 仅核对原单
+      description: 需要 task:reconcile 和相应查看权限。提交采用原键重放，409 时重新预览并确认。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, reason]
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$', description: 来自目标详情或指定消费者的确认版本 }
+                reason: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: 仅核对原单
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/operations/{id}/cancel:
+    post:
+      tags: [Tasks]
+      operationId: postTaskOperationsByIdCancel
+      summary: 按业务操作整批取消
+      description: 需要 task:cancel 和相应查看权限。提交采用原键重放，409 时重新预览并确认。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, reason]
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$', description: 来自目标详情或指定消费者的确认版本 }
+                reason: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: 按业务操作整批取消
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/schedules/{id}/status:
+    patch:
+      tags: [Tasks]
+      operationId: patchTaskSchedulesByIdStatus
+      summary: 更新计划启用状态
+      description: 需要 task:schedule:status 和相应查看权限。提交采用原键重放，409 时重新预览并确认。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, reason, enabled]
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$', description: 来自目标详情或指定消费者的确认版本 }
+                reason: { type: string, minLength: 1, maxLength: 200 }
+                enabled: { type: boolean }
+      responses:
+        '200':
+          description: 更新计划启用状态
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/schedules/{id}/trigger:
+    post:
+      tags: [Tasks]
+      operationId: postTaskSchedulesByIdTrigger
+      summary: 人工入队一次
+      description: 需要 task:schedule:trigger 和相应查看权限。提交采用原键重放，409 时重新预览并确认。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, reason]
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$', description: 来自目标详情或指定消费者的确认版本 }
+                reason: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: 人工入队一次
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/admin/v1/tasks/events/{id}/redeliver:
+    post:
+      tags: [Tasks]
+      operationId: postTaskEventsByIdRedeliver
+      summary: 按单个消费者重投
+      description: 需要 task:event:redeliver 和相应查看权限。提交采用原键重放，409 时重新预览并确认。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 96 } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, reason, consumer]
+              properties:
+                revision: { type: string, pattern: '^[a-f0-9]{64}$', description: 来自目标详情或指定消费者的确认版本 }
+                reason: { type: string, minLength: 1, maxLength: 200 }
+                consumer: { type: string, maxLength: 64 }
+      responses:
+        '200':
+          description: 按单个消费者重投
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, data]
+                properties:
+                  code: { const: OK }
+                  message: { type: string }
+                  request_id: { type: string }
+                  data: { $ref: '#/components/schemas/TaskReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /api/admin/v1/auth/captcha:
     get:
       tags: [Auth]
@@ -910,6 +1688,58 @@ components:
             properties:
               enabled: { type: boolean }
   schemas:
+    TaskRecord:
+      type: object
+      description: 资源视图。时间为 UTC RFC3339，未知时间为 null。动作权限按当前状态和策略计算，写入时重新检查。
+      properties:
+        id: { type: string }
+        job_id: { type: string }
+        operation_id: { type: [string, 'null'] }
+        kind: { type: [string, 'null'] }
+        status: { type: string }
+        revision: { type: string }
+        available_actions: { type: array, items: { type: string } }
+        children: { type: array, items: { $ref: '#/components/schemas/TaskRecord' } }
+        deliveries: { type: array, items: { $ref: '#/components/schemas/TaskRecord' } }
+        impact: { type: object, additionalProperties: { type: integer } }
+        preview: { type: [array, 'null'], items: { type: string, format: date-time } }
+        finished_at: { type: [string, 'null'], format: date-time }
+        ready_at: { type: [string, 'null'], format: date-time }
+        concurrency: { type: [integer, 'null'] }
+        paused: { type: boolean }
+    TaskPage:
+      type: object
+      required: [items, total, as_of]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TaskRecord' } }
+        total: { type: integer }
+        as_of: { type: string, format: date-time }
+        page: { type: integer }
+        page_size: { type: integer }
+    TaskOverview:
+      type: object
+      properties:
+        as_of: { type: string, format: date-time }
+        from: { type: string, format: date-time }
+        queue: { type: object }
+        totals: { type: object }
+        trend: { type: array, items: { type: object } }
+        failures: { type: array, items: { type: object } }
+        executions: { type: array, items: { type: object } }
+        workers: { type: object }
+        schedules: { type: object }
+        events: { type: integer }
+        success_rate: { type: number, description: 成功数除以成功和明确失败总数的百分比，分母为零时省略 }
+    TaskReceipt:
+      type: object
+      required: [id, action, resource, target_id, committed_at]
+      properties:
+        id: { type: string }
+        action: { type: string }
+        resource: { type: string }
+        target_id: { type: string }
+        operation_id: { type: [string, 'null'] }
+        committed_at: { type: string, format: date-time }
     Envelope:
       type: object
       required: [code, message]
